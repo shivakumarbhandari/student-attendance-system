@@ -1,17 +1,26 @@
 import { useEffect, useState } from "react";
 import AdminLayout from "../layouts/AdminLayout";
-import { getData, saveData } from "../services/storageService";
+import API from "../services/api";
 
 function AdminClasses() {
   const [className, setClassName] = useState("");
   const [classes, setClasses] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  const fetchClasses = async () => {
+    try {
+      const res = await API.get("/classes");
+      setClasses(res.data);
+    } catch (error) {
+      alert(error.response?.data?.message || "Failed to fetch classes");
+    }
+  };
 
   useEffect(() => {
-    const storedClasses = getData("classes");
-    setClasses(storedClasses);
+    fetchClasses();
   }, []);
 
-  const handleAddClass = (e) => {
+  const handleAddClass = async (e) => {
     e.preventDefault();
 
     if (!className.trim()) {
@@ -19,39 +28,35 @@ function AdminClasses() {
       return;
     }
 
-    const duplicateClass = classes.find(
-      (cls) => cls.className.toLowerCase() === className.toLowerCase()
-    );
+    try {
+      setLoading(true);
 
-    if (duplicateClass) {
-      alert("This class already exists");
-      return;
+      await API.post("/classes", {
+        className,
+      });
+
+      setClassName("");
+      fetchClasses();
+    } catch (error) {
+      alert(error.response?.data?.message || "Failed to add class");
+    } finally {
+      setLoading(false);
     }
-
-    const newClass = {
-      id: Date.now().toString(),
-      className: className,
-    };
-
-    const updatedClasses = [...classes, newClass];
-
-    setClasses(updatedClasses);
-    saveData("classes", updatedClasses);
-
-    setClassName("");
   };
 
-  const handleDeleteClass = (id) => {
+  const handleDeleteClass = async (id) => {
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this class?"
     );
 
     if (!confirmDelete) return;
 
-    const updatedClasses = classes.filter((cls) => cls.id !== id);
-
-    setClasses(updatedClasses);
-    saveData("classes", updatedClasses);
+    try {
+      await API.delete(`/classes/${id}`);
+      fetchClasses();
+    } catch (error) {
+      alert(error.response?.data?.message || "Failed to delete class");
+    }
   };
 
   return (
@@ -59,7 +64,7 @@ function AdminClasses() {
       <div>
         <h1 className="text-2xl font-bold mb-2">Manage Classes</h1>
         <p className="text-gray-600 mb-6">
-          Add and manage academic classes from here.
+          Add and manage classes using MongoDB database.
         </p>
 
         <div className="bg-white p-6 rounded-lg shadow mb-6">
@@ -74,9 +79,10 @@ function AdminClasses() {
 
             <button
               type="submit"
+              disabled={loading}
               className="bg-blue-900 text-white px-6 py-3 rounded"
             >
-              Add Class
+              {loading ? "Adding..." : "Add Class"}
             </button>
           </form>
         </div>
@@ -98,12 +104,12 @@ function AdminClasses() {
 
               <tbody>
                 {classes.map((cls, index) => (
-                  <tr key={cls.id}>
+                  <tr key={cls._id}>
                     <td className="border p-3">{index + 1}</td>
                     <td className="border p-3">{cls.className}</td>
                     <td className="border p-3">
                       <button
-                        onClick={() => handleDeleteClass(cls.id)}
+                        onClick={() => handleDeleteClass(cls._id)}
                         className="bg-red-600 text-white px-4 py-2 rounded"
                       >
                         Delete

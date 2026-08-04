@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getData, setCurrentUser } from "../services/storageService";
+import API from "../services/api";
+import { setCurrentUser } from "../services/storageService";
 
 function Login() {
   const navigate = useNavigate();
@@ -10,7 +11,7 @@ function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
 
     if (!role) {
@@ -23,98 +24,75 @@ function Login() {
       return;
     }
 
-    const users = getData("users");
+    try {
+      const res = await API.post("/auth/login", {
+        role,
+        username,
+        password,
+      });
 
-    const user = users.find(
-      (u) =>
-        u.username === username &&
-        u.password === password &&
-        u.role === role
-    );
+      localStorage.setItem("token", res.data.token);
+      setCurrentUser(res.data.user);
 
-    if (!user) {
-      setError("Invalid username, password, or role");
-      return;
-    }
-
-    setCurrentUser(user);
-
-    if (user.role === "admin") {
-      navigate("/admin/dashboard");
-    } else if (user.role === "teacher") {
-      navigate("/teacher/dashboard");
-    } else if (user.role === "student") {
-      navigate("/student/dashboard");
+      if (res.data.user.role === "admin") {
+        navigate("/admin/dashboard");
+      } else if (res.data.user.role === "teacher") {
+        navigate("/teacher/dashboard");
+      } else if (res.data.user.role === "student") {
+        navigate("/student/dashboard");
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || "Login failed");
     }
   };
 
   return (
-    <div className="min-h-screen bg-blue-50 flex items-center justify-center">
-      <form
-        onSubmit={handleLogin}
-        className="bg-white p-8 rounded-xl shadow-md w-96"
-      >
-        <h1 className="text-2xl font-bold text-center mb-2">
-          Attendance System
-        </h1>
+    <div className="min-h-screen flex items-center justify-center bg-gray-50">
+      <div className="w-full max-w-md bg-white p-6 rounded shadow">
+        <h2 className="text-2xl font-semibold mb-4">Login</h2>
+        {error && <div className="text-red-600 mb-2">{error}</div>}
+        <form onSubmit={handleLogin}>
+          <div className="mb-3">
+            <label className="block mb-1">Role</label>
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              className="w-full border px-2 py-1"
+            >
+              <option value="">Select role</option>
+              <option value="admin">Admin</option>
+              <option value="teacher">Teacher</option>
+              <option value="student">Student</option>
+            </select>
+          </div>
 
-        <p className="text-gray-500 text-center mb-6">
-          Login with your role, username and password
-        </p>
+          <div className="mb-3">
+            <label className="block mb-1">Username</label>
+            <input
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className="w-full border px-2 py-1"
+            />
+          </div>
 
-        {error && (
-          <p className="bg-red-100 text-red-600 p-3 rounded mb-4">
-            {error}
-          </p>
-        )}
+          <div className="mb-3">
+            <label className="block mb-1">Password</label>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full border px-2 py-1"
+            />
+          </div>
 
-        <select
-          className="w-full border p-3 rounded mb-4"
-          value={role}
-          onChange={(e) => {
-            setRole(e.target.value);
-            setError("");
-          }}
-        >
-          <option value="">Select Role</option>
-          <option value="admin">Admin</option>
-          <option value="teacher">Teacher</option>
-          <option value="student">Student</option>
-        </select>
-
-        <input
-          type="text"
-          placeholder="Username"
-          className="w-full border p-3 rounded mb-4"
-          value={username}
-          onChange={(e) => {
-            setUsername(e.target.value);
-            setError("");
-          }}
-        />
-
-        <input
-          type="password"
-          placeholder="Password"
-          className="w-full border p-3 rounded mb-4"
-          value={password}
-          onChange={(e) => {
-            setPassword(e.target.value);
-            setError("");
-          }}
-        />
-
-        <button className="w-full bg-blue-900 text-white p-3 rounded hover:bg-blue-800">
-          Login
-        </button>
-
-        <div className="text-sm text-gray-500 mt-5 space-y-1">
-          <p className="font-semibold">Demo Login:</p>
-          <p>Admin: admin / admin123</p>
-          <p>Teacher: teacher1 / teacher123</p>
-          <p>Student: STU001 / student123</p>
-        </div>
-      </form>
+          <button
+            type="submit"
+            className="w-full bg-blue-600 text-white py-2 rounded"
+          >
+            Login
+          </button>
+        </form>
+      </div>
     </div>
   );
 }

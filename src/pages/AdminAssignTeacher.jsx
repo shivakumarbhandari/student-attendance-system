@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import AdminLayout from "../layouts/AdminLayout";
-import { getData, saveData } from "../services/storageService";
+import API from "../services/api";
 
 function AdminAssignTeacher() {
   const [teachers, setTeachers] = useState([]);
@@ -15,17 +15,38 @@ function AdminAssignTeacher() {
     subject: "",
   });
 
+  const [loading, setLoading] = useState(false);
+
+  const fetchTeachers = async () => {
+    const res = await API.get("/teachers");
+    setTeachers(res.data);
+  };
+
+  const fetchClasses = async () => {
+    const res = await API.get("/classes");
+    setClasses(res.data);
+  };
+
+  const fetchSections = async () => {
+    const res = await API.get("/sections");
+    setSections(res.data);
+  };
+
+  const fetchAssignments = async () => {
+    const res = await API.get("/assignments");
+    setAssignments(res.data);
+  };
+
   useEffect(() => {
-    setTeachers(getData("teachers"));
-    setClasses(getData("classes"));
-    setSections(getData("sections"));
-    setAssignments(getData("assignments"));
+    fetchTeachers();
+    fetchClasses();
+    fetchSections();
+    fetchAssignments();
   }, []);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
 
-    // When class changes, reset section
     if (name === "classId") {
       setFormData({
         ...formData,
@@ -41,11 +62,14 @@ function AdminAssignTeacher() {
     });
   };
 
-  const filteredSections = sections.filter(
-    (section) => section.classId === formData.classId
-  );
+  const filteredSections = sections.filter((section) => {
+    const sectionClassId =
+      typeof section.classId === "object" ? section.classId._id : section.classId;
 
-  const handleAssignTeacher = (e) => {
+    return sectionClassId === formData.classId;
+  });
+
+  const handleAssignTeacher = async (e) => {
     e.preventDefault();
 
     if (
@@ -58,68 +82,39 @@ function AdminAssignTeacher() {
       return;
     }
 
-    const duplicateAssignment = assignments.find(
-      (assignment) =>
-        assignment.teacherId === formData.teacherId &&
-        assignment.classId === formData.classId &&
-        assignment.sectionId === formData.sectionId &&
-        assignment.subject.toLowerCase() === formData.subject.toLowerCase()
-    );
+    try {
+      setLoading(true);
 
-    if (duplicateAssignment) {
-      alert("This teacher is already assigned to this class, section and subject.");
-      return;
+      await API.post("/assignments", formData);
+
+      setFormData({
+        teacherId: "",
+        classId: "",
+        sectionId: "",
+        subject: "",
+      });
+
+      fetchAssignments();
+    } catch (error) {
+      alert(error.response?.data?.message || "Failed to assign teacher");
+    } finally {
+      setLoading(false);
     }
-
-    const newAssignment = {
-      id: "A" + Date.now().toString(),
-      teacherId: formData.teacherId,
-      classId: formData.classId,
-      sectionId: formData.sectionId,
-      subject: formData.subject,
-    };
-
-    const updatedAssignments = [...assignments, newAssignment];
-
-    setAssignments(updatedAssignments);
-    saveData("assignments", updatedAssignments);
-
-    setFormData({
-      teacherId: "",
-      classId: "",
-      sectionId: "",
-      subject: "",
-    });
   };
 
-  const handleDeleteAssignment = (id) => {
+  const handleDeleteAssignment = async (id) => {
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this assignment?"
     );
 
     if (!confirmDelete) return;
 
-    const updatedAssignments = assignments.filter(
-      (assignment) => assignment.id !== id
-    );
-
-    setAssignments(updatedAssignments);
-    saveData("assignments", updatedAssignments);
-  };
-
-  const getTeacherName = (teacherId) => {
-    const teacher = teachers.find((teacher) => teacher.id === teacherId);
-    return teacher ? teacher.name : "Unknown Teacher";
-  };
-
-  const getClassName = (classId) => {
-    const cls = classes.find((cls) => cls.id === classId);
-    return cls ? cls.className : "Unknown Class";
-  };
-
-  const getSectionName = (sectionId) => {
-    const section = sections.find((section) => section.id === sectionId);
-    return section ? section.sectionName : "Unknown Section";
+    try {
+      await API.delete(`/assignments/${id}`);
+      fetchAssignments();
+    } catch (error) {
+      alert(error.response?.data?.message || "Failed to delete assignment");
+    }
   };
 
   return (
@@ -127,7 +122,7 @@ function AdminAssignTeacher() {
       <div>
         <h1 className="text-2xl font-bold mb-2">Assign Teacher</h1>
         <p className="text-gray-600 mb-6">
-          Assign teachers to their respective class, section and subject.
+          Assign teachers to class, section and subject using MongoDB.
         </p>
 
         <div className="bg-white p-6 rounded-lg shadow mb-6">
@@ -143,7 +138,7 @@ function AdminAssignTeacher() {
             >
               <option value="">Select Teacher</option>
               {teachers.map((teacher) => (
-                <option key={teacher.id} value={teacher.id}>
+                <option key={teacher._id} value={teacher._id}>
                   {teacher.name}
                 </option>
               ))}
@@ -157,7 +152,7 @@ function AdminAssignTeacher() {
             >
               <option value="">Select Class</option>
               {classes.map((cls) => (
-                <option key={cls.id} value={cls.id}>
+                <option key={cls._id} value={cls._id}>
                   {cls.className}
                 </option>
               ))}
@@ -172,7 +167,7 @@ function AdminAssignTeacher() {
             >
               <option value="">Select Section</option>
               {filteredSections.map((section) => (
-                <option key={section.id} value={section.id}>
+                <option key={section._id} value={section._id}>
                   {section.sectionName}
                 </option>
               ))}
@@ -189,9 +184,10 @@ function AdminAssignTeacher() {
 
             <button
               type="submit"
+              disabled={loading}
               className="bg-blue-900 text-white px-6 py-3 rounded md:col-span-2"
             >
-              Assign Teacher
+              {loading ? "Assigning..." : "Assign Teacher"}
             </button>
           </form>
         </div>
@@ -216,21 +212,21 @@ function AdminAssignTeacher() {
 
               <tbody>
                 {assignments.map((assignment, index) => (
-                  <tr key={assignment.id}>
+                  <tr key={assignment._id}>
                     <td className="border p-3">{index + 1}</td>
                     <td className="border p-3">
-                      {getTeacherName(assignment.teacherId)}
+                      {assignment.teacherId?.name || "Unknown Teacher"}
                     </td>
                     <td className="border p-3">
-                      {getClassName(assignment.classId)}
+                      {assignment.classId?.className || "Unknown Class"}
                     </td>
                     <td className="border p-3">
-                      {getSectionName(assignment.sectionId)}
+                      {assignment.sectionId?.sectionName || "Unknown Section"}
                     </td>
                     <td className="border p-3">{assignment.subject}</td>
                     <td className="border p-3">
                       <button
-                        onClick={() => handleDeleteAssignment(assignment.id)}
+                        onClick={() => handleDeleteAssignment(assignment._id)}
                         className="bg-red-600 text-white px-4 py-2 rounded"
                       >
                         Delete

@@ -16,4 +16,5 @@ export const setCurrentUser = (user) => {
 
 export const logoutUser = () => {
   localStorage.removeItem("currentUser");
+  localStorage.removeItem("token");
 };

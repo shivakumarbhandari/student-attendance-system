@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import AdminLayout from "../layouts/AdminLayout";
-import { getData, saveData } from "../services/storageService";
+import API from "../services/api";
 
 function AdminSections() {
   const [classes, setClasses] = useState([]);
@@ -8,67 +8,70 @@ function AdminSections() {
 
   const [classId, setClassId] = useState("");
   const [sectionName, setSectionName] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    setClasses(getData("classes"));
-    setSections(getData("sections"));
-  }, []);
-
-  const handleAddSection = (e) => {
-    e.preventDefault();
-
-    if (!classId) {
-      alert("Please select a class");
-      return;
+  const fetchClasses = async () => {
+    try {
+      const res = await API.get("/classes");
+      setClasses(res.data);
+    } catch (error) {
+      alert(error.response?.data?.message || "Failed to fetch classes");
     }
-
-    if (!sectionName.trim()) {
-      alert("Section name is required");
-      return;
-    }
-
-    const duplicateSection = sections.find(
-      (section) =>
-        section.classId === classId &&
-        section.sectionName.toLowerCase() === sectionName.toLowerCase()
-    );
-
-    if (duplicateSection) {
-      alert("This section already exists for this class");
-      return;
-    }
-
-    const newSection = {
-      id: Date.now().toString(),
-      classId: classId,
-      sectionName: sectionName,
-    };
-
-    const updatedSections = [...sections, newSection];
-
-    setSections(updatedSections);
-    saveData("sections", updatedSections);
-
-    setClassId("");
-    setSectionName("");
   };
 
-  const handleDeleteSection = (id) => {
+  const fetchSections = async () => {
+    try {
+      const res = await API.get("/sections");
+      setSections(res.data);
+    } catch (error) {
+      alert(error.response?.data?.message || "Failed to fetch sections");
+    }
+  };
+
+  useEffect(() => {
+    fetchClasses();
+    fetchSections();
+  }, []);
+
+  const handleAddSection = async (e) => {
+    e.preventDefault();
+
+    if (!classId || !sectionName.trim()) {
+      alert("Class and section name are required");
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      await API.post("/sections", {
+        classId,
+        sectionName,
+      });
+
+      setClassId("");
+      setSectionName("");
+      fetchSections();
+    } catch (error) {
+      alert(error.response?.data?.message || "Failed to add section");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDeleteSection = async (id) => {
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this section?"
     );
 
     if (!confirmDelete) return;
 
-    const updatedSections = sections.filter((section) => section.id !== id);
-
-    setSections(updatedSections);
-    saveData("sections", updatedSections);
-  };
-
-  const getClassName = (id) => {
-    const foundClass = classes.find((cls) => cls.id === id);
-    return foundClass ? foundClass.className : "Unknown Class";
+    try {
+      await API.delete(`/sections/${id}`);
+      fetchSections();
+    } catch (error) {
+      alert(error.response?.data?.message || "Failed to delete section");
+    }
   };
 
   return (
@@ -76,7 +79,7 @@ function AdminSections() {
       <div>
         <h1 className="text-2xl font-bold mb-2">Manage Sections</h1>
         <p className="text-gray-600 mb-6">
-          Add and manage sections under each class.
+          Add and manage sections using MongoDB database.
         </p>
 
         <div className="bg-white p-6 rounded-lg shadow mb-6">
@@ -90,9 +93,8 @@ function AdminSections() {
               onChange={(e) => setClassId(e.target.value)}
             >
               <option value="">Select Class</option>
-
               {classes.map((cls) => (
-                <option key={cls.id} value={cls.id}>
+                <option key={cls._id} value={cls._id}>
                   {cls.className}
                 </option>
               ))}
@@ -100,7 +102,7 @@ function AdminSections() {
 
             <input
               type="text"
-              placeholder="Enter section name, example: A"
+              placeholder="Enter section name, e.g. A"
               className="border p-3 rounded w-full"
               value={sectionName}
               onChange={(e) => setSectionName(e.target.value)}
@@ -108,9 +110,10 @@ function AdminSections() {
 
             <button
               type="submit"
+              disabled={loading}
               className="bg-blue-900 text-white px-6 py-3 rounded"
             >
-              Add Section
+              {loading ? "Adding..." : "Add Section"}
             </button>
           </form>
         </div>
@@ -133,15 +136,15 @@ function AdminSections() {
 
               <tbody>
                 {sections.map((section, index) => (
-                  <tr key={section.id}>
+                  <tr key={section._id}>
                     <td className="border p-3">{index + 1}</td>
                     <td className="border p-3">
-                      {getClassName(section.classId)}
+                      {section.classId?.className || "Unknown Class"}
                     </td>
                     <td className="border p-3">{section.sectionName}</td>
                     <td className="border p-3">
                       <button
-                        onClick={() => handleDeleteSection(section.id)}
+                        onClick={() => handleDeleteSection(section._id)}
                         className="bg-red-600 text-white px-4 py-2 rounded"
                       >
                         Delete

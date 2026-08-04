@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import AdminLayout from "../layouts/AdminLayout";
-import { getData, saveData } from "../services/storageService";
+import API from "../services/api";
 
 function AdminTeachers() {
   const [teachers, setTeachers] = useState([]);
-  const [users, setUsers] = useState([]);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -14,9 +13,19 @@ function AdminTeachers() {
     password: "",
   });
 
+  const [loading, setLoading] = useState(false);
+
+  const fetchTeachers = async () => {
+    try {
+      const res = await API.get("/teachers");
+      setTeachers(res.data);
+    } catch (error) {
+      alert(error.response?.data?.message || "Failed to fetch teachers");
+    }
+  };
+
   useEffect(() => {
-    setTeachers(getData("teachers"));
-    setUsers(getData("users"));
+    fetchTeachers();
   }, []);
 
   const handleChange = (e) => {
@@ -26,7 +35,7 @@ function AdminTeachers() {
     });
   };
 
-  const handleAddTeacher = (e) => {
+  const handleAddTeacher = async (e) => {
     e.preventDefault();
 
     if (
@@ -40,74 +49,40 @@ function AdminTeachers() {
       return;
     }
 
-    const duplicateUsername = users.find(
-      (user) =>
-        user.username.toLowerCase() === formData.username.toLowerCase()
-    );
+    try {
+      setLoading(true);
 
-    if (duplicateUsername) {
-      alert("This username already exists. Please use another username.");
-      return;
+      await API.post("/teachers", formData);
+
+      setFormData({
+        name: "",
+        email: "",
+        phone: "",
+        username: "",
+        password: "",
+      });
+
+      fetchTeachers();
+    } catch (error) {
+      alert(error.response?.data?.message || "Failed to add teacher");
+    } finally {
+      setLoading(false);
     }
-
-    const teacherId = "T" + Date.now().toString();
-
-    const newTeacher = {
-      id: teacherId,
-      name: formData.name,
-      email: formData.email,
-      phone: formData.phone,
-      username: formData.username,
-      password: formData.password,
-    };
-
-    const newUser = {
-      id: "U" + Date.now().toString(),
-      name: formData.name,
-      username: formData.username,
-      password: formData.password,
-      role: "teacher",
-      teacherId: teacherId,
-    };
-
-    const updatedTeachers = [...teachers, newTeacher];
-    const updatedUsers = [...users, newUser];
-
-    setTeachers(updatedTeachers);
-    setUsers(updatedUsers);
-
-    saveData("teachers", updatedTeachers);
-    saveData("users", updatedUsers);
-
-    setFormData({
-      name: "",
-      email: "",
-      phone: "",
-      username: "",
-      password: "",
-    });
   };
 
-  const handleDeleteTeacher = (teacherId) => {
+  const handleDeleteTeacher = async (id) => {
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this teacher?"
     );
 
     if (!confirmDelete) return;
 
-    const updatedTeachers = teachers.filter(
-      (teacher) => teacher.id !== teacherId
-    );
-
-    const updatedUsers = users.filter(
-      (user) => user.teacherId !== teacherId
-    );
-
-    setTeachers(updatedTeachers);
-    setUsers(updatedUsers);
-
-    saveData("teachers", updatedTeachers);
-    saveData("users", updatedUsers);
+    try {
+      await API.delete(`/teachers/${id}`);
+      fetchTeachers();
+    } catch (error) {
+      alert(error.response?.data?.message || "Failed to delete teacher");
+    }
   };
 
   return (
@@ -115,7 +90,7 @@ function AdminTeachers() {
       <div>
         <h1 className="text-2xl font-bold mb-2">Manage Teachers</h1>
         <p className="text-gray-600 mb-6">
-          Add teachers and create their login username and password.
+          Add teachers and create their login username and password using MongoDB.
         </p>
 
         <div className="bg-white p-6 rounded-lg shadow mb-6">
@@ -170,9 +145,10 @@ function AdminTeachers() {
 
             <button
               type="submit"
+              disabled={loading}
               className="bg-blue-900 text-white px-6 py-3 rounded"
             >
-              Add Teacher
+              {loading ? "Adding..." : "Add Teacher"}
             </button>
           </form>
         </div>
@@ -197,7 +173,7 @@ function AdminTeachers() {
 
               <tbody>
                 {teachers.map((teacher, index) => (
-                  <tr key={teacher.id}>
+                  <tr key={teacher._id}>
                     <td className="border p-3">{index + 1}</td>
                     <td className="border p-3">{teacher.name}</td>
                     <td className="border p-3">{teacher.email}</td>
@@ -205,7 +181,7 @@ function AdminTeachers() {
                     <td className="border p-3">{teacher.username}</td>
                     <td className="border p-3">
                       <button
-                        onClick={() => handleDeleteTeacher(teacher.id)}
+                        onClick={() => handleDeleteTeacher(teacher._id)}
                         className="bg-red-600 text-white px-4 py-2 rounded"
                       >
                         Delete
