@@ -1,322 +1,242 @@
-import { useEffect, useState } from "react";
+import { GraduationCap, Search, Users } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import TeacherLayout from "../layouts/TeacherLayout";
-import { getCurrentUser, getData, saveData } from "../services/storageService";
+import API from "../services/api";
+import {
+  inputBase,
+  messageError,
+  messageInfo,
+  pageHeaderCard,
+  pageShell,
+  sectionCard,
+  tableBase,
+  tableWrap,
+} from "../styles/uiStyles";
 
 function TeacherStudents() {
-  const currentUser = getCurrentUser();
-
-  const [assignments, setAssignments] = useState([]);
-  const [classes, setClasses] = useState([]);
-  const [sections, setSections] = useState([]);
   const [students, setStudents] = useState([]);
-  const [users, setUsers] = useState([]);
-
-  const [formData, setFormData] = useState({
-    name: "",
-    rollNo: "",
-    email: "",
-    phone: "",
-    username: "",
-    password: "",
-  });
+  const [search, setSearch] = useState("");
+  const [classFilter, setClassFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("name");
+  const [sortDirection, setSortDirection] = useState("asc");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    setAssignments(getData("assignments"));
-    setClasses(getData("classes"));
-    setSections(getData("sections"));
-    setStudents(getData("students"));
-    setUsers(getData("users"));
+    const fetchStudents = async () => {
+      setLoading(true);
+      setError("");
+
+      try {
+        const response = await API.get("/students/teacher");
+        const responseData = response.data?.data ?? response.data?.students ?? response.data;
+        setStudents(Array.isArray(responseData) ? responseData : []);
+      } catch (error) {
+        console.error("Teacher students loading error:", error);
+        setError(error.response?.data?.message || "Unable to load assigned students.");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchStudents();
   }, []);
 
-  const teacherAssignment = assignments.find(
-    (assignment) => assignment.teacherId === currentUser?.teacherId
-  );
+  const classOptions = useMemo(() => {
+    const values = students
+      .map((student) => student.classId?.name || student.classId?.className || student.className)
+      .filter(Boolean);
 
-  const assignedClass = classes.find(
-    (cls) => cls.id === teacherAssignment?.classId
-  );
+    return Array.from(new Set(values)).sort((a, b) => a.localeCompare(b));
+  }, [students]);
 
-  const assignedSection = sections.find(
-    (section) => section.id === teacherAssignment?.sectionId
-  );
+  const totalStudents = students.length;
+  const totalClasses = classOptions.length;
+  const totalSections = useMemo(() => {
+    const values = students
+      .map((student) => student.sectionId?.name || student.sectionId?.sectionName || student.sectionName)
+      .filter(Boolean);
 
-  const assignedStudents = students.filter(
-    (student) =>
-      student.classId === teacherAssignment?.classId &&
-      student.sectionId === teacherAssignment?.sectionId &&
-      student.teacherId === currentUser?.teacherId
-  );
+    return Array.from(new Set(values)).length;
+  }, [students]);
 
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
+  const filteredStudents = useMemo(() => {
+    const query = search.trim().toLowerCase();
+
+    const matches = students.filter((student) => {
+      const className = student.classId?.name || student.classId?.className || student.className || "";
+      const sectionName = student.sectionId?.name || student.sectionId?.sectionName || student.sectionName || "";
+      const searchableText = [student.name, student.rollNo, student.email, student.phone, className, sectionName]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      const matchesQuery = !query || searchableText.includes(query);
+      const matchesClass = classFilter === "all" || className === classFilter;
+
+      return matchesQuery && matchesClass;
     });
-  };
 
-  const handleAddStudent = (e) => {
-    e.preventDefault();
+    const sorted = [...matches].sort((a, b) => {
+      const getValue = (student) => {
+        switch (sortBy) {
+          case "roll":
+            return String(student.rollNo || "").toLowerCase();
+          case "class":
+            return (student.classId?.name || student.classId?.className || student.className || "").toLowerCase();
+          case "section":
+            return (student.sectionId?.name || student.sectionId?.sectionName || student.sectionName || "").toLowerCase();
+          default:
+            return (student.name || "").toLowerCase();
+        }
+      };
 
-    if (!teacherAssignment) {
-      alert("You are not assigned to any class yet.");
-      return;
-    }
-
-    if (
-      !formData.name.trim() ||
-      !formData.rollNo.trim() ||
-      !formData.email.trim() ||
-      !formData.phone.trim() ||
-      !formData.username.trim() ||
-      !formData.password.trim()
-    ) {
-      alert("All fields are required");
-      return;
-    }
-
-    const duplicateRollNo = students.find(
-      (student) =>
-        student.rollNo === formData.rollNo &&
-        student.classId === teacherAssignment.classId &&
-        student.sectionId === teacherAssignment.sectionId
-    );
-
-    if (duplicateRollNo) {
-      alert("This roll number already exists in this class and section.");
-      return;
-    }
-
-    const duplicateUsername = users.find(
-      (user) =>
-        user.username.toLowerCase() === formData.username.toLowerCase()
-    );
-
-    if (duplicateUsername) {
-      alert("This username already exists. Please use another username.");
-      return;
-    }
-
-    const studentId = "S" + Date.now().toString();
-
-    const newStudent = {
-      id: studentId,
-      name: formData.name,
-      rollNo: formData.rollNo,
-      email: formData.email,
-      phone: formData.phone,
-      username: formData.username,
-      password: formData.password,
-      classId: teacherAssignment.classId,
-      sectionId: teacherAssignment.sectionId,
-      teacherId: currentUser.teacherId,
-    };
-
-    const newUser = {
-      id: "U" + Date.now().toString(),
-      name: formData.name,
-      username: formData.username,
-      password: formData.password,
-      role: "student",
-      studentId: studentId,
-    };
-
-    const updatedStudents = [...students, newStudent];
-    const updatedUsers = [...users, newUser];
-
-    setStudents(updatedStudents);
-    setUsers(updatedUsers);
-
-    saveData("students", updatedStudents);
-    saveData("users", updatedUsers);
-
-    setFormData({
-      name: "",
-      rollNo: "",
-      email: "",
-      phone: "",
-      username: "",
-      password: "",
+      const firstValue = getValue(a);
+      const secondValue = getValue(b);
+      const comparison = firstValue < secondValue ? -1 : firstValue > secondValue ? 1 : 0;
+      return sortDirection === "asc" ? comparison : -comparison;
     });
-  };
 
-  const handleDeleteStudent = (studentId) => {
-    const confirmDelete = window.confirm(
-      "Are you sure you want to delete this student?"
-    );
+    return sorted;
+  }, [students, search, classFilter, sortBy, sortDirection]);
 
-    if (!confirmDelete) return;
-
-    const updatedStudents = students.filter(
-      (student) => student.id !== studentId
-    );
-
-    const updatedUsers = users.filter(
-      (user) => user.studentId !== studentId
-    );
-
-    setStudents(updatedStudents);
-    setUsers(updatedUsers);
-
-    saveData("students", updatedStudents);
-    saveData("users", updatedUsers);
+  const styles = {
+    page: { ...pageShell },
+    hero: { ...pageHeaderCard },
+    title: { margin: 0, fontSize: 28, fontWeight: 800, color: "#0f172a" },
+    subtitle: { margin: "8px 0 0", color: "#64748b", fontSize: 14, lineHeight: 1.6 },
+    heroMeta: { display: "flex", flexWrap: "wrap", gap: 10, marginTop: 14 },
+    metaPill: { display: "inline-flex", alignItems: "center", gap: 8, padding: "8px 10px", borderRadius: 999, background: "rgba(37, 99, 235, 0.1)", color: "#1d4ed8", fontSize: 12, fontWeight: 700 },
+    card: { ...sectionCard, display: "grid", gap: 16 },
+    controls: { display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between" },
+    searchWrap: { position: "relative", flex: 1, minWidth: 240, maxWidth: 360 },
+    searchIcon: { position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "#64748b" },
+    input: { ...inputBase, paddingLeft: 42, maxWidth: "100%" },
+    controlsRight: { display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" },
+    select: { ...inputBase, minWidth: 150, maxWidth: 220 },
+    actionButton: { minHeight: 46, border: "1px solid #d7e2ef", borderRadius: 12, background: "#ffffff", color: "#0f172a", fontSize: 14, fontWeight: 700, padding: "0 14px", cursor: "pointer" },
+    resultsText: { color: "#64748b", fontSize: 13, fontWeight: 600 },
+    statGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 },
+    statCard: { padding: "14px 16px", borderRadius: 16, border: "1px solid #e2e8f0", background: "linear-gradient(135deg, #f8fbff 0%, #ffffff 100%)", boxShadow: "0 10px 24px rgba(15, 23, 42, 0.04)" },
+    statLabel: { color: "#64748b", fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em" },
+    statValue: { marginTop: 6, color: "#0f172a", fontSize: 20, fontWeight: 800 },
+    tableWrap: { ...tableWrap },
+    table: { ...tableBase },
+    th: { padding: "12px 14px", textAlign: "left", borderBottom: "1px solid #e2e8f0", color: "#475569", fontSize: 12, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.04em" },
+    td: { padding: "12px 14px", borderBottom: "1px solid #f1f5f9", color: "#334155", fontSize: 14 },
+    badge: { display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 999, background: "#eff6ff", color: "#2563eb", fontSize: 12, fontWeight: 700 },
   };
 
   return (
     <TeacherLayout>
-      <div>
-        <h1 className="text-2xl font-bold mb-2">Manage Students</h1>
-        <p className="text-gray-600 mb-6">
-          Add and manage students for your assigned class and section.
-        </p>
-
-        {!teacherAssignment ? (
-          <div className="bg-yellow-100 border border-yellow-400 text-yellow-800 p-4 rounded">
-            You have not been assigned to any class and section yet. Please contact admin.
+      <section style={styles.page}>
+        <div style={styles.hero}>
+          <div>
+            <h1 style={styles.title}>My Students</h1>
+            <p style={styles.subtitle}>A clearer overview of your assigned learners, grouped by class and section.</p>
+            <div style={styles.heroMeta}>
+              <span style={styles.metaPill}><Users size={14} />{totalStudents} students</span>
+              <span style={styles.metaPill}><GraduationCap size={14} />{totalClasses} classes</span>
+              <span style={styles.metaPill}><Users size={14} />{totalSections} sections</span>
+            </div>
           </div>
-        ) : (
-          <>
-            <div className="bg-white p-6 rounded-lg shadow mb-6">
-              <h2 className="text-xl font-semibold mb-4">Assigned Class Details</h2>
+        </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="border p-4 rounded">
-                  <p className="text-gray-500 text-sm">Class</p>
-                  <h3 className="text-lg font-bold">
-                    {assignedClass?.className || "Unknown Class"}
-                  </h3>
-                </div>
+        <div style={styles.statGrid}>
+          <div style={styles.statCard}>
+            <div style={styles.statLabel}>Total learners</div>
+            <div style={styles.statValue}>{totalStudents}</div>
+          </div>
+          <div style={styles.statCard}>
+            <div style={styles.statLabel}>Classes covered</div>
+            <div style={styles.statValue}>{totalClasses}</div>
+          </div>
+          <div style={styles.statCard}>
+            <div style={styles.statLabel}>Sections covered</div>
+            <div style={styles.statValue}>{totalSections}</div>
+          </div>
+        </div>
 
-                <div className="border p-4 rounded">
-                  <p className="text-gray-500 text-sm">Section</p>
-                  <h3 className="text-lg font-bold">
-                    {assignedSection?.sectionName || "Unknown Section"}
-                  </h3>
-                </div>
-
-                <div className="border p-4 rounded">
-                  <p className="text-gray-500 text-sm">Subject</p>
-                  <h3 className="text-lg font-bold">
-                    {teacherAssignment.subject}
-                  </h3>
-                </div>
-              </div>
+        <section style={styles.card}>
+          <div style={styles.controls}>
+            <div style={styles.searchWrap}>
+              <Search size={16} style={styles.searchIcon} />
+              <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name, roll, class, or section" style={styles.input} />
             </div>
 
-            <div className="bg-white p-6 rounded-lg shadow mb-6">
-              <h2 className="text-xl font-semibold mb-4">Add Student</h2>
+            <div style={styles.controlsRight}>
+              <select value={classFilter} onChange={(event) => setClassFilter(event.target.value)} style={styles.select}>
+                <option value="all">All classes</option>
+                {classOptions.map((className) => (
+                  <option key={className} value={className}>{className}</option>
+                ))}
+              </select>
 
-              <form
-                onSubmit={handleAddStudent}
-                className="grid grid-cols-1 md:grid-cols-2 gap-4"
-              >
-                <input
-                  type="text"
-                  name="name"
-                  placeholder="Student Name"
-                  className="border p-3 rounded w-full"
-                  value={formData.name}
-                  onChange={handleChange}
-                />
+              <select value={sortBy} onChange={(event) => setSortBy(event.target.value)} style={styles.select}>
+                <option value="name">Sort by name</option>
+                <option value="roll">Sort by roll no.</option>
+                <option value="class">Sort by class</option>
+                <option value="section">Sort by section</option>
+              </select>
 
-                <input
-                  type="text"
-                  name="rollNo"
-                  placeholder="Roll Number"
-                  className="border p-3 rounded w-full"
-                  value={formData.rollNo}
-                  onChange={handleChange}
-                />
-
-                <input
-                  type="email"
-                  name="email"
-                  placeholder="Student Email"
-                  className="border p-3 rounded w-full"
-                  value={formData.email}
-                  onChange={handleChange}
-                />
-
-                <input
-                  type="text"
-                  name="phone"
-                  placeholder="Student Phone"
-                  className="border p-3 rounded w-full"
-                  value={formData.phone}
-                  onChange={handleChange}
-                />
-
-                <input
-                  type="text"
-                  name="username"
-                  placeholder="Student Username, e.g. STU001"
-                  className="border p-3 rounded w-full"
-                  value={formData.username}
-                  onChange={handleChange}
-                />
-
-                <input
-                  type="password"
-                  name="password"
-                  placeholder="Student Password"
-                  className="border p-3 rounded w-full"
-                  value={formData.password}
-                  onChange={handleChange}
-                />
-
-                <button
-                  type="submit"
-                  className="bg-green-900 text-white px-6 py-3 rounded md:col-span-2"
-                >
-                  Add Student
-                </button>
-              </form>
+              <button type="button" onClick={() => setSortDirection((current) => (current === "asc" ? "desc" : "asc"))} style={styles.actionButton}>
+                {sortDirection === "asc" ? "Ascending" : "Descending"}
+              </button>
             </div>
+          </div>
 
-            <div className="bg-white p-6 rounded-lg shadow">
-              <h2 className="text-xl font-semibold mb-4">Student List</h2>
+          <div style={styles.resultsText}>
+            Showing {filteredStudents.length} of {students.length} students
+          </div>
 
-              {assignedStudents.length === 0 ? (
-                <p className="text-gray-500">No students added yet.</p>
-              ) : (
-                <table className="w-full border">
-                  <thead>
-                    <tr className="bg-gray-100">
-                      <th className="border p-3 text-left">S.N.</th>
-                      <th className="border p-3 text-left">Name</th>
-                      <th className="border p-3 text-left">Roll No.</th>
-                      <th className="border p-3 text-left">Email</th>
-                      <th className="border p-3 text-left">Phone</th>
-                      <th className="border p-3 text-left">Username</th>
-                      <th className="border p-3 text-left">Action</th>
-                    </tr>
-                  </thead>
+          {loading && <div style={messageInfo}>Loading students...</div>}
+          {!loading && error && <div style={messageError}>{error}</div>}
+          {!loading && !error && filteredStudents.length === 0 && <div style={messageInfo}>No students matched the current filters.</div>}
 
-                  <tbody>
-                    {assignedStudents.map((student, index) => (
-                      <tr key={student.id}>
-                        <td className="border p-3">{index + 1}</td>
-                        <td className="border p-3">{student.name}</td>
-                        <td className="border p-3">{student.rollNo}</td>
-                        <td className="border p-3">{student.email}</td>
-                        <td className="border p-3">{student.phone}</td>
-                        <td className="border p-3">{student.username}</td>
-                        <td className="border p-3">
-                          <button
-                            onClick={() => handleDeleteStudent(student.id)}
-                            className="bg-red-600 text-white px-4 py-2 rounded"
-                          >
-                            Delete
-                          </button>
+          {!loading && !error && filteredStudents.length > 0 && (
+            <div style={styles.tableWrap}>
+              <table style={styles.table}>
+                <thead>
+                  <tr>
+                    <th style={styles.th}>Student</th>
+                    <th style={styles.th}>Roll No.</th>
+                    <th style={styles.th}>Class</th>
+                    <th style={styles.th}>Section</th>
+                    <th style={styles.th}>Contact</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {filteredStudents.map((student, index) => {
+                    const className = student.classId?.name || student.classId?.className || student.className || "-";
+                    const sectionName = student.sectionId?.name || student.sectionId?.sectionName || student.sectionName || "-";
+
+                    return (
+                      <tr key={student._id || student.id || index}>
+                        <td style={styles.td}>
+                          <div style={{ display: "grid", gap: 4 }}>
+                            <div style={{ fontWeight: 700, color: "#0f172a" }}>{student.name || "-"}</div>
+                            <div style={styles.badge}>{className}</div>
+                          </div>
+                        </td>
+                        <td style={styles.td}>{student.rollNo || "-"}</td>
+                        <td style={styles.td}>{className}</td>
+                        <td style={styles.td}>{sectionName}</td>
+                        <td style={styles.td}>
+                          <div style={{ display: "grid", gap: 4 }}>
+                            <div>{student.email || "-"}</div>
+                            <div style={{ color: "#64748b", fontSize: 12 }}>{student.phone || "No phone listed"}</div>
+                          </div>
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          </>
-        )}
-      </div>
+          )}
+        </section>
+      </section>
     </TeacherLayout>
   );
 }

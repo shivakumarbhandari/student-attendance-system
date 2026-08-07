@@ -1,190 +1,216 @@
+import { CalendarDays, CheckCircle2, TrendingUp } from "lucide-react";
+import { useEffect, useState } from "react";
 import StudentLayout from "../layouts/StudentLayout";
-import { getCurrentUser, getData } from "../services/storageService";
+import API from "../services/api";
+import { useAuth } from "../context/AuthContext";
+import {
+  messageError,
+  messageInfo,
+  pageHeaderCard,
+  pageShell,
+  sectionCard,
+  statCard,
+  statusBadge,
+  tableBase,
+  tableWrap,
+} from "../styles/uiStyles";
+
+const initialDashboard = {
+  totalAttendance: 0,
+  totalPresent: 0,
+  totalAbsent: 0,
+  totalLate: 0,
+  totalLeave: 0,
+  attendancePercentage: 0,
+  recentAttendance: [],
+};
 
 function StudentDashboard() {
-  const currentUser = getCurrentUser();
+  const { user } = useAuth();
 
-  const students = getData("students");
-  const attendance = getData("attendance");
-  const classes = getData("classes");
-  const sections = getData("sections");
+  const [dashboard, setDashboard] =
+    useState(initialDashboard);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const studentProfile = students.find(
-    (student) => student.id === currentUser?.studentId
-  );
+  useEffect(() => {
+    const fetchDashboard = async () => {
+      setLoading(true);
+      setError("");
 
-  const studentAttendance = attendance.filter(
-    (record) => record.studentId === currentUser?.studentId
-  );
+      try {
+        const response = await API.get(
+          "/dashboard/student"
+        );
 
-  const assignedClass = classes.find(
-    (cls) => cls.id === studentProfile?.classId
-  );
+        const data =
+          response.data?.data ?? response.data;
 
-  const assignedSection = sections.find(
-    (section) => section.id === studentProfile?.sectionId
-  );
+        setDashboard({
+          ...initialDashboard,
+          ...(data || {}),
+          recentAttendance: Array.isArray(
+            data?.recentAttendance
+          )
+            ? data.recentAttendance
+            : [],
+        });
+      } catch (error) {
+        console.error(
+          "Student dashboard loading error:",
+          error
+        );
 
-  const totalDays = studentAttendance.length;
+        setError(
+          error.response?.data?.message ||
+            "Unable to load student dashboard."
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
 
-  const presentDays = studentAttendance.filter(
-    (record) => record.status === "Present"
-  ).length;
+    fetchDashboard();
+  }, []);
 
-  const absentDays = studentAttendance.filter(
-    (record) => record.status === "Absent"
-  ).length;
-
-  const lateDays = studentAttendance.filter(
-    (record) => record.status === "Late"
-  ).length;
-
-  const attendancePercentage =
-    totalDays > 0 ? ((presentDays / totalDays) * 100).toFixed(2) : 0;
-
-  const recentAttendance = studentAttendance.slice(-5).reverse();
-
-  const getStatusClass = (status) => {
-    if (status === "Present") {
-      return "bg-green-100 text-green-700";
+  const formatDate = (dateValue) => {
+    if (!dateValue) {
+      return "-";
     }
 
-    if (status === "Absent") {
-      return "bg-red-100 text-red-700";
+    const date = new Date(dateValue);
+
+    if (Number.isNaN(date.getTime())) {
+      return String(dateValue);
     }
 
-    if (status === "Late") {
-      return "bg-orange-100 text-orange-700";
-    }
+    return date.toLocaleDateString();
+  };
 
-    return "bg-gray-100 text-gray-700";
+  const styles = {
+    page: { ...pageShell },
+    hero: { ...pageHeaderCard },
+    title: { margin: 0, fontSize: 28, fontWeight: 800, color: "#0f172a" },
+    subtitle: { margin: "8px 0 0", color: "#64748b", fontSize: 14, lineHeight: 1.6 },
+    heroMeta: { display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" },
+    heroChip: { display: "inline-flex", alignItems: "center", gap: 8, padding: "10px 12px", borderRadius: 999, background: "rgba(255,255,255,0.8)", border: "1px solid rgba(37, 99, 235, 0.14)", color: "#0f172a", fontSize: 13, fontWeight: 700 },
+    grid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 16 },
+    card: { ...statCard },
+    cardLabel: { margin: 0, fontSize: 12, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: "#64748b" },
+    cardValue: { margin: "10px 0 0", fontSize: 28, fontWeight: 800, color: "#0f172a" },
+    cardHint: { margin: "8px 0 0", color: "#64748b", fontSize: 12, lineHeight: 1.5 },
+    section: { ...sectionCard, padding: "20px 22px" },
+    sectionTitle: { margin: 0, fontSize: 18, fontWeight: 800, color: "#0f172a" },
+    sectionSubtitle: { margin: "8px 0 0", color: "#64748b", fontSize: 13, lineHeight: 1.5 },
+    tableWrap: { ...tableWrap },
+    table: { ...tableBase },
+    th: { padding: "12px 14px", textAlign: "left", borderBottom: "1px solid #e2e8f0", color: "#475569", fontSize: 12, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.04em" },
+    td: { padding: "12px 14px", borderBottom: "1px solid #f1f5f9", color: "#334155", fontSize: 14 },
   };
 
   return (
     <StudentLayout>
-      <div>
-        <h1 className="text-2xl font-bold mb-2">Student Dashboard</h1>
-        <p className="text-gray-600 mb-6">
-          Welcome, {currentUser?.name}. Here is your attendance summary.
-        </p>
-
-        {!studentProfile ? (
-          <div className="bg-yellow-100 border border-yellow-400 text-yellow-800 p-4 rounded">
-            Student profile not found. Please contact your teacher or admin.
+      <section style={styles.page}>
+        <div style={styles.hero}>
+          <div>
+            <h1 style={styles.title}>Welcome, {user?.name || "Student"}</h1>
+            <p style={styles.subtitle}>View your attendance summary and the latest records in one place.</p>
           </div>
-        ) : (
+
+          <div style={styles.heroMeta}>
+            <div style={styles.heroChip}><TrendingUp size={15} /> {dashboard.attendancePercentage ?? 0}% attendance</div>
+            <div style={styles.heroChip}><CheckCircle2 size={15} /> {dashboard.totalPresent ?? 0} present</div>
+          </div>
+        </div>
+
+        {loading && <div style={messageInfo}>Loading dashboard...</div>}
+
+        {!loading && error && <div style={messageError}>{error}</div>}
+
+        {!loading && !error && (
           <>
-            <div className="bg-white p-6 rounded-lg shadow mb-6">
-              <h2 className="text-xl font-semibold mb-4">Student Details</h2>
+            <div style={styles.grid}>
+              <article style={styles.card}>
+                <h3 style={styles.cardLabel}>Attendance Percentage</h3>
+                <p style={styles.cardValue}>{dashboard.attendancePercentage ?? 0}%</p>
+                <p style={styles.cardHint}>Overall performance so far</p>
+              </article>
 
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <div className="border p-4 rounded">
-                  <p className="text-gray-500 text-sm">Name</p>
-                  <h3 className="text-lg font-bold">{studentProfile.name}</h3>
-                </div>
+              <article style={styles.card}>
+                <h3 style={styles.cardLabel}>Total Records</h3>
+                <p style={styles.cardValue}>{dashboard.totalAttendance ?? 0}</p>
+                <p style={styles.cardHint}>All attendance entries tracked</p>
+              </article>
 
-                <div className="border p-4 rounded">
-                  <p className="text-gray-500 text-sm">Roll No.</p>
-                  <h3 className="text-lg font-bold">{studentProfile.rollNo}</h3>
-                </div>
+              <article style={styles.card}>
+                <h3 style={styles.cardLabel}>Present</h3>
+                <p style={styles.cardValue}>{dashboard.totalPresent ?? 0}</p>
+                <p style={styles.cardHint}>Successful sessions attended</p>
+              </article>
 
-                <div className="border p-4 rounded">
-                  <p className="text-gray-500 text-sm">Class</p>
-                  <h3 className="text-lg font-bold">
-                    {assignedClass?.className || "Unknown Class"}
-                  </h3>
-                </div>
+              <article style={styles.card}>
+                <h3 style={styles.cardLabel}>Absent</h3>
+                <p style={styles.cardValue}>{dashboard.totalAbsent ?? 0}</p>
+                <p style={styles.cardHint}>Marked as missed</p>
+              </article>
 
-                <div className="border p-4 rounded">
-                  <p className="text-gray-500 text-sm">Section</p>
-                  <h3 className="text-lg font-bold">
-                    {assignedSection?.sectionName || "Unknown Section"}
-                  </h3>
-                </div>
-              </div>
+              <article style={styles.card}>
+                <h3 style={styles.cardLabel}>Late</h3>
+                <p style={styles.cardValue}>{dashboard.totalLate ?? 0}</p>
+                <p style={styles.cardHint}>Arrived after the start</p>
+              </article>
+
+              <article style={styles.card}>
+                <h3 style={styles.cardLabel}>Leave</h3>
+                <p style={styles.cardValue}>{dashboard.totalLeave ?? 0}</p>
+                <p style={styles.cardHint}>Approved leave entries</p>
+              </article>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
-              <div className="bg-white p-6 rounded-lg shadow">
-                <p className="text-gray-500">Total Days</p>
-                <h2 className="text-3xl font-bold text-blue-900">
-                  {totalDays}
-                </h2>
+            <section style={styles.section}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                <div>
+                  <h2 style={styles.sectionTitle}>Recent Attendance</h2>
+                  <p style={styles.sectionSubtitle}>A quick look at your latest status updates.</p>
+                </div>
+                <div style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "8px 10px", borderRadius: 999, background: "#f8fbff", color: "#2563eb", fontSize: 12, fontWeight: 700 }}>
+                  <CalendarDays size={14} /> Latest records
+                </div>
               </div>
 
-              <div className="bg-white p-6 rounded-lg shadow">
-                <p className="text-gray-500">Present</p>
-                <h2 className="text-3xl font-bold text-green-600">
-                  {presentDays}
-                </h2>
-              </div>
-
-              <div className="bg-white p-6 rounded-lg shadow">
-                <p className="text-gray-500">Absent</p>
-                <h2 className="text-3xl font-bold text-red-600">
-                  {absentDays}
-                </h2>
-              </div>
-
-              <div className="bg-white p-6 rounded-lg shadow">
-                <p className="text-gray-500">Late</p>
-                <h2 className="text-3xl font-bold text-orange-500">
-                  {lateDays}
-                </h2>
-              </div>
-
-              <div className="bg-white p-6 rounded-lg shadow">
-                <p className="text-gray-500">Attendance %</p>
-                <h2 className="text-3xl font-bold text-purple-700">
-                  {attendancePercentage}%
-                </h2>
-              </div>
-            </div>
-
-            <div className="bg-white p-6 rounded-lg shadow">
-              <h2 className="text-xl font-semibold mb-4">
-                Recent Attendance Records
-              </h2>
-
-              {recentAttendance.length === 0 ? (
-                <p className="text-gray-500">
-                  No attendance records available yet.
-                </p>
+              {dashboard.recentAttendance.length === 0 ? (
+                <p style={{ margin: "10px 0 0", color: "#64748b" }}>No recent attendance records found.</p>
               ) : (
-                <table className="w-full border">
-                  <thead>
-                    <tr className="bg-gray-100">
-                      <th className="border p-3 text-left">S.N.</th>
-                      <th className="border p-3 text-left">Date</th>
-                      <th className="border p-3 text-left">Subject</th>
-                      <th className="border p-3 text-left">Status</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {recentAttendance.map((record, index) => (
-                      <tr key={record.id}>
-                        <td className="border p-3">{index + 1}</td>
-                        <td className="border p-3">{record.date}</td>
-                        <td className="border p-3">{record.subject}</td>
-                        <td className="border p-3">
-                          <span
-                            className={`px-3 py-1 rounded-full text-sm font-semibold ${getStatusClass(
-                              record.status
-                            )}`}
-                          >
-                            {record.status}
-                          </span>
-                        </td>
+                <div style={styles.tableWrap}>
+                  <table style={styles.table}>
+                    <thead>
+                      <tr>
+                        <th style={styles.th}>Date</th>
+                        <th style={styles.th}>Subject</th>
+                        <th style={styles.th}>Status</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+
+                    <tbody>
+                      {dashboard.recentAttendance.map((record, index) => (
+                        <tr key={record._id || `${record.date}-${index}`}>
+                          <td style={styles.td}>{formatDate(record.date)}</td>
+                          <td style={styles.td}>
+                            {record.subject?.name || record.subject || record.assignmentId?.subject?.name || record.assignmentId?.subject || "-"}
+                          </td>
+                          <td style={styles.td}>
+                            <span style={statusBadge(record.status)}>{record.status || "-"}</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
-            </div>
+            </section>
           </>
         )}
-      </div>
+      </section>
     </StudentLayout>
   );
 }

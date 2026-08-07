@@ -1,11 +1,18 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
+
+import ProtectedRoute from "./components/ProtectedRoute";
+
+const renderProtectedRoute = (element, allowedRoles = []) => (
+  <ProtectedRoute allowedRoles={allowedRoles}>{element}</ProtectedRoute>
+);
 
 import Login from "./pages/Login";
+import Unauthorized from "./pages/Unauthorized";
 
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminClasses from "./pages/AdminClasses";
-import AdminSections from "./pages/AdminSections";
-import AdminTeachers from "./pages/AdminTeachers";
+import AdminSection from "./pages/AdminSection";
+import AdminTeacher from "./pages/AdminTeacher";
 import AdminAssignTeacher from "./pages/AdminAssignTeacher";
 import AdminAttendanceOverview from "./pages/AdminAttendanceOverview";
 
@@ -17,124 +24,86 @@ import TeacherReports from "./pages/TeacherReports";
 import StudentDashboard from "./pages/StudentDashboard";
 import StudentAttendance from "./pages/StudentAttendance";
 
-import ProtectedRoute from "./components/ProtectedRoute";
-
 function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Login />} />
+    <Routes>
+      <Route
+        path="/"
+        element={<Navigate to="/login" replace />}
+      />
 
-        <Route
-          path="/admin/dashboard"
-          element={
-            <ProtectedRoute allowedRole="admin">
-              <AdminDashboard />
-            </ProtectedRoute>
-          }
-        />
+      <Route path="/login" element={<Login />} />
 
-        <Route
-          path="/admin/classes"
-          element={
-            <ProtectedRoute allowedRole="admin">
-              <AdminClasses />
-            </ProtectedRoute>
-          }
-        />
+      <Route
+        path="/unauthorized"
+        element={<Unauthorized />}
+      />
 
-        <Route
-          path="/admin/sections"
-          element={
-            <ProtectedRoute allowedRole="admin">
-              <AdminSections />
-            </ProtectedRoute>
-          }
-        />
+      <Route
+        path="/admin/dashboard"
+        element={renderProtectedRoute(<AdminDashboard />, ["admin"])}
+      />
 
-        <Route
-          path="/admin/teachers"
-          element={
-            <ProtectedRoute allowedRole="admin">
-              <AdminTeachers />
-            </ProtectedRoute>
-          }
-        />
+      <Route
+        path="/admin/classes"
+        element={renderProtectedRoute(<AdminClasses />, ["admin"])}
+      />
 
-        <Route
-          path="/admin/assign-teacher"
-          element={
-            <ProtectedRoute allowedRole="admin">
-              <AdminAssignTeacher />
-            </ProtectedRoute>
-          }
-        />
+      <Route
+        path="/admin/sections"
+        element={renderProtectedRoute(<AdminSection />, ["admin"])}
+      />
 
-        <Route
-  path="/admin/attendance-overview"
-  element={
-    <ProtectedRoute allowedRole="admin">
-      <AdminAttendanceOverview />
-    </ProtectedRoute>
-  }
-/>
+      <Route
+        path="/admin/teachers"
+        element={renderProtectedRoute(<AdminTeacher />, ["admin"])}
+      />
 
+      <Route
+        path="/admin/assignments"
+        element={renderProtectedRoute(<AdminAssignTeacher />, ["admin"])}
+      />
 
-        <Route
-          path="/teacher/dashboard"
-          element={
-            <ProtectedRoute allowedRole="teacher">
-              <TeacherDashboard />
-            </ProtectedRoute>
-          }
-        />
+      <Route
+        path="/admin/attendance"
+        element={renderProtectedRoute(<AdminAttendanceOverview />, ["admin"])}
+      />
 
-        <Route
-          path="/teacher/students"
-          element={
-            <ProtectedRoute allowedRole="teacher">
-              <TeacherStudents />
-            </ProtectedRoute>
-          }
-        />
+      <Route
+        path="/teacher/dashboard"
+        element={renderProtectedRoute(<TeacherDashboard />, ["teacher"])}
+      />
 
-        <Route
-          path="/teacher/attendance"
-          element={
-            <ProtectedRoute allowedRole="teacher">
-              <TeacherAttendance />
-            </ProtectedRoute>
-          }
-        />
+      <Route
+        path="/teacher/students"
+        element={renderProtectedRoute(<TeacherStudents />, ["teacher"])}
+      />
 
-        <Route
-          path="/teacher/reports"
-          element={
-            <ProtectedRoute allowedRole="teacher">
-              <TeacherReports />
-            </ProtectedRoute>
-          }
-        />
+      <Route
+        path="/teacher/attendance"
+        element={renderProtectedRoute(<TeacherAttendance />, ["teacher"])}
+      />
 
-        <Route
-          path="/student/dashboard"
-          element={
-            <ProtectedRoute allowedRole="student">
-              <StudentDashboard />
-            </ProtectedRoute>
-          }
-        />
+      <Route
+        path="/teacher/reports"
+        element={renderProtectedRoute(<TeacherReports />, ["teacher"])}
+      />
 
-        <Route
-          path="/student/attendance"
-          element={
-            <ProtectedRoute allowedRole="student">
-              <StudentAttendance />
-            </ProtectedRoute>
-          }
-        />
-      </Routes>
-    </BrowserRouter>
+      <Route
+        path="/student/dashboard"
+        element={renderProtectedRoute(<StudentDashboard />, ["student"])}
+      />
+
+      <Route
+        path="/student/attendance"
+        element={renderProtectedRoute(<StudentAttendance />, ["student"])}
+      />
+
+      <Route
+        path="*"
+        element={<Navigate to="/login" replace />}
+      />
+    </Routes>
   );
 }
 

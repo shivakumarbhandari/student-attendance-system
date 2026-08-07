@@ -1,233 +1,217 @@
-import { useState } from "react";
+import { CalendarDays, ClipboardList, GraduationCap } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import StudentLayout from "../layouts/StudentLayout";
-import { getCurrentUser, getData } from "../services/storageService";
+import API from "../services/api";
+import { useAuth } from "../context/AuthContext";
+import {
+  messageError,
+  messageInfo,
+  pageHeaderCard,
+  pageShell,
+  sectionCard,
+  statusBadge,
+  tableBase,
+  tableWrap,
+} from "../styles/uiStyles";
 
 function StudentAttendance() {
-  const currentUser = getCurrentUser();
+  const { user } = useAuth();
 
-  const students = getData("students");
-  const attendance = getData("attendance");
-  const classes = getData("classes");
-  const sections = getData("sections");
+  const [attendance, setAttendance] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const [filterDate, setFilterDate] = useState("");
-  const [filterStatus, setFilterStatus] = useState("");
+  useEffect(() => {
+    const fetchAttendance = async () => {
+      setLoading(true);
+      setError("");
 
-  const studentProfile = students.find(
-    (student) => student.id === currentUser?.studentId
-  );
+      try {
+        const response = await API.get("/attendance/my");
 
-  const assignedClass = classes.find(
-    (cls) => cls.id === studentProfile?.classId
-  );
+        const responseData =
+          response.data?.data ?? response.data;
 
-  const assignedSection = sections.find(
-    (section) => section.id === studentProfile?.sectionId
-  );
+        const attendanceRecords = Array.isArray(responseData)
+          ? responseData
+          : responseData?.attendance ??
+            responseData?.records ??
+            [];
 
-  const studentAttendance = attendance.filter(
-    (record) => record.studentId === currentUser?.studentId
-  );
+        setAttendance(attendanceRecords);
+      } catch (error) {
+        console.error("Attendance loading error:", error);
 
-  const filteredAttendance = studentAttendance.filter((record) => {
-    return (
-      (filterDate === "" || record.date === filterDate) &&
-      (filterStatus === "" || record.status === filterStatus)
-    );
-  });
+        setError(
+          error.response?.data?.message ||
+            "Unable to load your attendance."
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
 
-  const totalRecords = filteredAttendance.length;
+    fetchAttendance();
+  }, []);
 
-  const presentCount = filteredAttendance.filter(
-    (record) => record.status === "Present"
-  ).length;
-
-  const absentCount = filteredAttendance.filter(
-    (record) => record.status === "Absent"
-  ).length;
-
-  const lateCount = filteredAttendance.filter(
-    (record) => record.status === "Late"
-  ).length;
-
-  const attendancePercentage =
-    totalRecords > 0 ? ((presentCount / totalRecords) * 100).toFixed(2) : 0;
-
-  const getStatusClass = (status) => {
-    if (status === "Present") {
-      return "bg-green-100 text-green-700";
+  const formatDate = (dateValue) => {
+    if (!dateValue) {
+      return "-";
     }
 
-    if (status === "Absent") {
-      return "bg-red-100 text-red-700";
+    const date = new Date(dateValue);
+
+    if (Number.isNaN(date.getTime())) {
+      return dateValue;
     }
 
-    if (status === "Late") {
-      return "bg-orange-100 text-orange-700";
-    }
-
-    return "bg-gray-100 text-gray-700";
+    return date.toLocaleDateString();
   };
 
-  const clearFilters = () => {
-    setFilterDate("");
-    setFilterStatus("");
+  const getSubjectName = (record) => {
+    return (
+      record.subject?.name ||
+      record.subject ||
+      record.assignmentId?.subject?.name ||
+      record.assignmentId?.subject ||
+      "-"
+    );
+  };
+
+  const getClassName = (record) => {
+    return (
+      record.classId?.name ||
+      record.classId?.className ||
+      record.className ||
+      "-"
+    );
+  };
+
+  const getSectionName = (record) => {
+    return (
+      record.sectionId?.name ||
+      record.sectionId?.sectionName ||
+      record.sectionName ||
+      "-"
+    );
+  };
+
+  const stats = useMemo(() => {
+    const present = attendance.filter((record) => (record.status || "").toLowerCase() === "present").length;
+    const absent = attendance.filter((record) => (record.status || "").toLowerCase() === "absent").length;
+    const late = attendance.filter((record) => (record.status || "").toLowerCase() === "late").length;
+    const leave = attendance.filter((record) => (record.status || "").toLowerCase() === "leave").length;
+
+    return { present, absent, late, leave };
+  }, [attendance]);
+
+  const styles = {
+    page: { ...pageShell },
+    hero: { ...pageHeaderCard },
+    title: { margin: 0, fontSize: 28, fontWeight: 800, color: "#0f172a" },
+    subtitle: { margin: "8px 0 0", color: "#64748b", fontSize: 14, lineHeight: 1.6 },
+    summaryGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 16 },
+    summaryCard: { ...sectionCard, padding: 18, display: "flex", alignItems: "flex-start", gap: 12 },
+    iconWrap: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 38, height: 38, borderRadius: 12, background: "linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(79, 70, 229, 0.14))", color: "#2563eb" },
+    summaryLabel: { margin: 0, fontSize: 11, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.08em", color: "#64748b" },
+    summaryValue: { margin: "6px 0 0", fontSize: 16, fontWeight: 700, color: "#0f172a" },
+    section: { ...sectionCard, padding: "20px 22px" },
+    sectionHeader: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 16 },
+    sectionTitle: { margin: 0, fontSize: 18, fontWeight: 800, color: "#0f172a" },
+    sectionSubtitle: { margin: "8px 0 0", color: "#64748b", fontSize: 13, lineHeight: 1.5 },
+    pill: { display: "inline-flex", alignItems: "center", gap: 8, padding: "8px 10px", borderRadius: 999, background: "#f8fbff", color: "#2563eb", fontSize: 12, fontWeight: 700 },
+    tableWrap: { ...tableWrap },
+    table: { ...tableBase },
+    th: { padding: "12px 14px", textAlign: "left", borderBottom: "1px solid #e2e8f0", color: "#475569", fontSize: 12, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.04em" },
+    td: { padding: "12px 14px", borderBottom: "1px solid #f1f5f9", color: "#334155", fontSize: 14 },
   };
 
   return (
     <StudentLayout>
-      <div>
-        <h1 className="text-2xl font-bold mb-2">My Attendance</h1>
-        <p className="text-gray-600 mb-6">
-          View your complete attendance history and attendance percentage.
-        </p>
-
-        {!studentProfile ? (
-          <div className="bg-yellow-100 border border-yellow-400 text-yellow-800 p-4 rounded">
-            Student profile not found. Please contact your teacher or admin.
+      <section style={styles.page}>
+        <div style={styles.hero}>
+          <div>
+            <h1 style={styles.title}>My Attendance</h1>
+            <p style={styles.subtitle}>Attendance details for {user?.name || "Student"}</p>
           </div>
-        ) : (
-          <>
-            <div className="bg-white p-6 rounded-lg shadow mb-6">
-              <h2 className="text-xl font-semibold mb-4">Student Details</h2>
+        </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <div className="border p-4 rounded">
-                  <p className="text-gray-500 text-sm">Name</p>
-                  <h3 className="text-lg font-bold">{studentProfile.name}</h3>
-                </div>
+        {loading && <div style={messageInfo}>Loading attendance...</div>}
 
-                <div className="border p-4 rounded">
-                  <p className="text-gray-500 text-sm">Roll No.</p>
-                  <h3 className="text-lg font-bold">{studentProfile.rollNo}</h3>
-                </div>
+        {!loading && error && <div style={messageError}>{error}</div>}
 
-                <div className="border p-4 rounded">
-                  <p className="text-gray-500 text-sm">Class</p>
-                  <h3 className="text-lg font-bold">
-                    {assignedClass?.className || "Unknown Class"}
-                  </h3>
-                </div>
-
-                <div className="border p-4 rounded">
-                  <p className="text-gray-500 text-sm">Section</p>
-                  <h3 className="text-lg font-bold">
-                    {assignedSection?.sectionName || "Unknown Section"}
-                  </h3>
-                </div>
+        {!loading && !error && (
+          <div style={styles.summaryGrid}>
+            <article style={styles.summaryCard}>
+              <div style={styles.iconWrap}><ClipboardList size={18} /></div>
+              <div>
+                <p style={styles.summaryLabel}>Total Records</p>
+                <p style={styles.summaryValue}>{attendance.length}</p>
               </div>
-            </div>
+            </article>
 
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
-              <div className="bg-white p-6 rounded-lg shadow">
-                <p className="text-gray-500">Total Records</p>
-                <h2 className="text-3xl font-bold text-blue-900">
-                  {totalRecords}
-                </h2>
+            <article style={styles.summaryCard}>
+              <div style={styles.iconWrap}><GraduationCap size={18} /></div>
+              <div>
+                <p style={styles.summaryLabel}>Present</p>
+                <p style={styles.summaryValue}>{stats.present}</p>
               </div>
+            </article>
 
-              <div className="bg-white p-6 rounded-lg shadow">
-                <p className="text-gray-500">Present</p>
-                <h2 className="text-3xl font-bold text-green-600">
-                  {presentCount}
-                </h2>
+            <article style={styles.summaryCard}>
+              <div style={styles.iconWrap}><CalendarDays size={18} /></div>
+              <div>
+                <p style={styles.summaryLabel}>Absent / Late / Leave</p>
+                <p style={styles.summaryValue}>{stats.absent + stats.late + stats.leave}</p>
               </div>
-
-              <div className="bg-white p-6 rounded-lg shadow">
-                <p className="text-gray-500">Absent</p>
-                <h2 className="text-3xl font-bold text-red-600">
-                  {absentCount}
-                </h2>
-              </div>
-
-              <div className="bg-white p-6 rounded-lg shadow">
-                <p className="text-gray-500">Late</p>
-                <h2 className="text-3xl font-bold text-orange-500">
-                  {lateCount}
-                </h2>
-              </div>
-
-              <div className="bg-white p-6 rounded-lg shadow">
-                <p className="text-gray-500">Attendance %</p>
-                <h2 className="text-3xl font-bold text-purple-700">
-                  {attendancePercentage}%
-                </h2>
-              </div>
-            </div>
-
-            <div className="bg-white p-6 rounded-lg shadow mb-6">
-              <h2 className="text-xl font-semibold mb-4">Filter Attendance</h2>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <input
-                  type="date"
-                  className="border p-3 rounded w-full"
-                  value={filterDate}
-                  onChange={(e) => setFilterDate(e.target.value)}
-                />
-
-                <select
-                  className="border p-3 rounded w-full"
-                  value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
-                >
-                  <option value="">All Status</option>
-                  <option value="Present">Present</option>
-                  <option value="Absent">Absent</option>
-                  <option value="Late">Late</option>
-                </select>
-
-                <button
-                  onClick={clearFilters}
-                  className="bg-gray-700 text-white px-6 py-3 rounded"
-                >
-                  Clear Filters
-                </button>
-              </div>
-            </div>
-
-            <div className="bg-white p-6 rounded-lg shadow">
-              <h2 className="text-xl font-semibold mb-4">
-                Attendance History
-              </h2>
-
-              {filteredAttendance.length === 0 ? (
-                <p className="text-gray-500">No attendance records found.</p>
-              ) : (
-                <table className="w-full border">
-                  <thead>
-                    <tr className="bg-gray-100">
-                      <th className="border p-3 text-left">S.N.</th>
-                      <th className="border p-3 text-left">Date</th>
-                      <th className="border p-3 text-left">Subject</th>
-                      <th className="border p-3 text-left">Status</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {filteredAttendance.map((record, index) => (
-                      <tr key={record.id}>
-                        <td className="border p-3">{index + 1}</td>
-                        <td className="border p-3">{record.date}</td>
-                        <td className="border p-3">{record.subject}</td>
-                        <td className="border p-3">
-                          <span
-                            className={`px-3 py-1 rounded-full text-sm font-semibold ${getStatusClass(
-                              record.status
-                            )}`}
-                          >
-                            {record.status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </>
+            </article>
+          </div>
         )}
-      </div>
+
+        {!loading && !error && attendance.length === 0 && (
+          <div style={styles.section}>No attendance records found.</div>
+        )}
+
+        {!loading && !error && attendance.length > 0 && (
+          <section style={styles.section}>
+            <div style={styles.sectionHeader}>
+              <div>
+                <h2 style={styles.sectionTitle}>Attendance History</h2>
+                <p style={styles.sectionSubtitle}>A clear view of all your recorded attendance updates.</p>
+              </div>
+              <div style={styles.pill}>Latest entries</div>
+            </div>
+
+            <div style={styles.tableWrap}>
+              <table style={styles.table}>
+                <thead>
+                  <tr>
+                    <th style={styles.th}>Date</th>
+                    <th style={styles.th}>Subject</th>
+                    <th style={styles.th}>Class</th>
+                    <th style={styles.th}>Section</th>
+                    <th style={styles.th}>Status</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {attendance.map((record, index) => (
+                    <tr key={record._id || `${record.date}-${index}`}>
+                      <td style={styles.td}>{formatDate(record.date)}</td>
+                      <td style={styles.td}>{getSubjectName(record)}</td>
+                      <td style={styles.td}>{getClassName(record)}</td>
+                      <td style={styles.td}>{getSectionName(record)}</td>
+                      <td style={styles.td}>
+                        <span style={statusBadge(record.status)}>{record.status || "-"}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+      </section>
     </StudentLayout>
   );
 }

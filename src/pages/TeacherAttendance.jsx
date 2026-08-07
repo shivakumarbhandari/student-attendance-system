@@ -1,364 +1,396 @@
-import { useEffect, useState } from "react";
+import { CalendarDays, ClipboardCheck, Users } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import TeacherLayout from "../layouts/TeacherLayout";
-import { getCurrentUser, getData, saveData } from "../services/storageService";
+import API from "../services/api";
+import {
+  buttonPrimary,
+  inputBase,
+  messageError,
+  messageInfo,
+  messageSuccess,
+  pageHeaderCard,
+  pageShell,
+  sectionCard,
+  selectBase,
+  tableBase,
+  tableWrap,
+} from "../styles/uiStyles";
 
 function TeacherAttendance() {
-  const currentUser = getCurrentUser();
-
   const [assignments, setAssignments] = useState([]);
-  const [classes, setClasses] = useState([]);
-  const [sections, setSections] = useState([]);
   const [students, setStudents] = useState([]);
-  const [attendance, setAttendance] = useState([]);
 
-  const [selectedDate, setSelectedDate] = useState("");
-  const [attendanceData, setAttendanceData] = useState({});
-  const [isEditMode, setIsEditMode] = useState(false);
+  const [selectedAssignmentId, setSelectedAssignmentId] =
+    useState("");
+
+  const [selectedDate, setSelectedDate] = useState(
+    new Date().toISOString().split("T")[0]
+  );
+
+  const [attendanceValues, setAttendanceValues] =
+    useState({});
+
+  const [loadingAssignments, setLoadingAssignments] =
+    useState(true);
+
+  const [loadingStudents, setLoadingStudents] =
+    useState(false);
+
+  const [submitting, setSubmitting] =
+    useState(false);
+
+  const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] =
+    useState("");
 
   useEffect(() => {
-    setAssignments(getData("assignments"));
-    setClasses(getData("classes"));
-    setSections(getData("sections"));
-    setStudents(getData("students"));
-    setAttendance(getData("attendance"));
+    const fetchAssignments = async () => {
+      setLoadingAssignments(true);
+      setError("");
+
+      try {
+        const response = await API.get(
+          "/assignments/my"
+        );
+
+        const responseData =
+          response.data?.data ??
+          response.data?.assignments ??
+          response.data;
+
+        setAssignments(
+          Array.isArray(responseData)
+            ? responseData
+            : []
+        );
+      } catch (error) {
+        console.error(
+          "Assignments loading error:",
+          error
+        );
+
+        setError(
+          error.response?.data?.message ||
+            "Unable to load your assignments."
+        );
+      } finally {
+        setLoadingAssignments(false);
+      }
+    };
+
+    fetchAssignments();
   }, []);
 
-  const teacherAssignment = assignments.find(
-    (assignment) => assignment.teacherId === currentUser?.teacherId
-  );
-
-  const assignedClass = classes.find(
-    (cls) => cls.id === teacherAssignment?.classId
-  );
-
-  const assignedSection = sections.find(
-    (section) => section.id === teacherAssignment?.sectionId
-  );
-
-  const assignedStudents = students.filter(
-    (student) =>
-      student.classId === teacherAssignment?.classId &&
-      student.sectionId === teacherAssignment?.sectionId &&
-      student.teacherId === currentUser?.teacherId
-  );
-
-  const handleDateChange = (date) => {
-    setSelectedDate(date);
-
-    if (!teacherAssignment || !date) {
-      setAttendanceData({});
-      setIsEditMode(false);
+  useEffect(() => {
+    if (!selectedAssignmentId) {
+      setStudents([]);
+      setAttendanceValues({});
       return;
     }
 
-    const existingRecords = attendance.filter(
-      (record) =>
-        record.teacherId === currentUser.teacherId &&
-        record.classId === teacherAssignment.classId &&
-        record.sectionId === teacherAssignment.sectionId &&
-        record.date === date
-    );
+    const fetchStudents = async () => {
+      setLoadingStudents(true);
+      setError("");
+      setSuccessMessage("");
 
-    if (existingRecords.length > 0) {
-      const existingAttendanceData = {};
+      try {
+        const response = await API.get(
+          `/assignments/${selectedAssignmentId}/students`
+        );
 
-      existingRecords.forEach((record) => {
-        existingAttendanceData[record.studentId] = record.status;
+        const responseData =
+          response.data?.data ??
+          response.data?.students ??
+          response.data;
+
+        const studentList = Array.isArray(
+          responseData
+        )
+          ? responseData
+          : [];
+
+        setStudents(studentList);
+
+        const initialAttendance = {};
+
+        studentList.forEach((student) => {
+          const studentId =
+            student._id || student.id;
+
+          if (studentId) {
+            initialAttendance[studentId] =
+              "Present";
+          }
+        });
+
+        setAttendanceValues(initialAttendance);
+      } catch (error) {
+        console.error(
+          "Students loading error:",
+          error
+        );
+
+        setStudents([]);
+        setAttendanceValues({});
+
+        setError(
+          error.response?.data?.message ||
+            "Unable to load students for this assignment."
+        );
+      } finally {
+        setLoadingStudents(false);
+      }
+    };
+
+    fetchStudents();
+  }, [selectedAssignmentId]);
+
+  const handleStatusChange = (
+    studentId,
+    status
+  ) => {
+    setAttendanceValues((previous) => ({
+      ...previous,
+      [studentId]: status,
+    }));
+  };
+
+  const handleSubmitAttendance = async (
+    event
+  ) => {
+    event.preventDefault();
+
+    if (!selectedAssignmentId) {
+      setError("Please select an assignment.");
+      return;
+    }
+
+    if (!selectedDate) {
+      setError("Please select an attendance date.");
+      return;
+    }
+
+    if (students.length === 0) {
+      setError(
+        "There are no students available for attendance."
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      const records = students.map((student) => {
+        const studentId =
+          student._id || student.id;
+
+        return {
+          studentId,
+          status:
+            attendanceValues[studentId] ||
+            "Present",
+        };
       });
 
-      setAttendanceData(existingAttendanceData);
-      setIsEditMode(true);
-    } else {
-      setAttendanceData({});
-      setIsEditMode(false);
+      await API.post("/attendance", {
+        assignmentId: selectedAssignmentId,
+        date: selectedDate,
+        records,
+      });
+
+      setSuccessMessage(
+        "Attendance saved successfully."
+      );
+    } catch (error) {
+      console.error(
+        "Attendance submission error:",
+        error
+      );
+
+      setError(
+        error.response?.data?.message ||
+          "Unable to save attendance."
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleStatusChange = (studentId, status) => {
-    setAttendanceData({
-      ...attendanceData,
-      [studentId]: status,
-    });
+  const getAssignmentLabel = (assignment) => {
+    const subject =
+      assignment.subjectId?.name ||
+      assignment.subject?.name ||
+      assignment.subject ||
+      "Subject";
+
+    const className =
+      assignment.classId?.name ||
+      assignment.classId?.className ||
+      assignment.className ||
+      "Class";
+
+    const sectionName =
+      assignment.sectionId?.name ||
+      assignment.sectionId?.sectionName ||
+      assignment.sectionName ||
+      "Section";
+
+    return `${subject} - ${className} ${sectionName}`;
   };
 
-  const handleSaveAttendance = () => {
-    if (!teacherAssignment) {
-      alert("You are not assigned to any class yet.");
-      return;
+  const selectedAssignment = useMemo(() => {
+    if (!selectedAssignmentId) {
+      return null;
     }
 
-    if (!selectedDate) {
-      alert("Please select attendance date.");
-      return;
-    }
-
-    if (assignedStudents.length === 0) {
-      alert("No students found in your assigned class and section.");
-      return;
-    }
-
-    const alreadyMarked = attendance.some(
-      (record) =>
-        record.teacherId === currentUser.teacherId &&
-        record.classId === teacherAssignment.classId &&
-        record.sectionId === teacherAssignment.sectionId &&
-        record.date === selectedDate
+    return (
+      assignments.find(
+        (assignment) =>
+          (assignment._id || assignment.id) === selectedAssignmentId
+      ) || null
     );
+  }, [assignments, selectedAssignmentId]);
 
-    if (alreadyMarked) {
-      alert("Attendance is already marked for this date. Please update it instead.");
-      return;
-    }
+  const presentCount = useMemo(
+    () =>
+      Object.values(attendanceValues).filter(
+        (value) => value === "Present"
+      ).length,
+    [attendanceValues]
+  );
 
-    const newAttendanceRecords = assignedStudents.map((student) => ({
-      id: "AT" + Date.now().toString() + student.id,
-      studentId: student.id,
-      studentName: student.name,
-      rollNo: student.rollNo,
-      classId: teacherAssignment.classId,
-      sectionId: teacherAssignment.sectionId,
-      teacherId: currentUser.teacherId,
-      subject: teacherAssignment.subject,
-      date: selectedDate,
-      status: attendanceData[student.id] || "Absent",
-    }));
-
-    const updatedAttendance = [...attendance, ...newAttendanceRecords];
-
-    setAttendance(updatedAttendance);
-    saveData("attendance", updatedAttendance);
-
-    alert("Attendance saved successfully.");
-    setIsEditMode(true);
-  };
-
-  const handleUpdateAttendance = () => {
-    if (!selectedDate) {
-      alert("Please select attendance date.");
-      return;
-    }
-
-    const updatedAttendance = attendance.map((record) => {
-      if (
-        record.teacherId === currentUser.teacherId &&
-        record.classId === teacherAssignment.classId &&
-        record.sectionId === teacherAssignment.sectionId &&
-        record.date === selectedDate
-      ) {
-        return {
-          ...record,
-          status: attendanceData[record.studentId] || "Absent",
-        };
-      }
-
-      return record;
-    });
-
-    setAttendance(updatedAttendance);
-    saveData("attendance", updatedAttendance);
-
-    alert("Attendance updated successfully.");
-  };
-
-  const handleDeleteAttendance = () => {
-    if (!selectedDate) {
-      alert("Please select attendance date.");
-      return;
-    }
-
-    const confirmDelete = window.confirm(
-      "Are you sure you want to delete attendance for this date?"
-    );
-
-    if (!confirmDelete) return;
-
-    const updatedAttendance = attendance.filter(
-      (record) =>
-        !(
-          record.teacherId === currentUser.teacherId &&
-          record.classId === teacherAssignment.classId &&
-          record.sectionId === teacherAssignment.sectionId &&
-          record.date === selectedDate
-        )
-    );
-
-    setAttendance(updatedAttendance);
-    saveData("attendance", updatedAttendance);
-
-    setAttendanceData({});
-    setIsEditMode(false);
-
-    alert("Attendance deleted successfully.");
+  const styles = {
+    page: { ...pageShell },
+    hero: { ...pageHeaderCard },
+    title: { margin: 0, fontSize: 28, fontWeight: 800, color: "#0f172a" },
+    subtitle: { margin: "8px 0 0", color: "#64748b", fontSize: 14, lineHeight: 1.6 },
+    formCard: { ...sectionCard, display: "grid", gap: 16 },
+    summaryGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 },
+    summaryCard: { ...sectionCard, padding: 18, display: "flex", alignItems: "flex-start", gap: 12 },
+    iconWrap: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 38, height: 38, borderRadius: 12, background: "linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(79, 70, 229, 0.14))", color: "#2563eb" },
+    summaryLabel: { margin: 0, fontSize: 11, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.08em", color: "#64748b" },
+    summaryValue: { margin: "6px 0 0", fontSize: 14, fontWeight: 700, color: "#0f172a", lineHeight: 1.5 },
+    controls: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 },
+    label: { display: "block", marginBottom: 8, fontSize: 13, fontWeight: 700, color: "#334155" },
+    input: { ...inputBase },
+    select: { ...selectBase },
+    helperText: { margin: 0, color: "#64748b", fontSize: 13, lineHeight: 1.5 },
+    tableWrap: { ...tableWrap },
+    table: { ...tableBase },
+    th: { padding: "12px 14px", textAlign: "left", borderBottom: "1px solid #e2e8f0", color: "#475569", fontSize: 12, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.04em" },
+    td: { padding: "12px 14px", borderBottom: "1px solid #f1f5f9", color: "#334155", fontSize: 14 },
   };
 
   return (
     <TeacherLayout>
-      <div>
-        <h1 className="text-2xl font-bold mb-2">Mark Attendance</h1>
-        <p className="text-gray-600 mb-6">
-          Mark, update, or delete attendance for your assigned class and section.
-        </p>
-
-        {!teacherAssignment ? (
-          <div className="bg-yellow-100 border border-yellow-400 text-yellow-800 p-4 rounded">
-            You have not been assigned to any class and section yet. Please contact admin.
+      <section style={styles.page}>
+        <div style={styles.hero}>
+          <div>
+            <h1 style={styles.title}>Mark Attendance</h1>
+            <p style={styles.subtitle}>Select an assignment and mark student attendance with a simpler workflow.</p>
           </div>
-        ) : (
-          <>
-            <div className="bg-white p-6 rounded-lg shadow mb-6">
-              <h2 className="text-xl font-semibold mb-4">
-                Assigned Class Details
-              </h2>
+        </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="border p-4 rounded">
-                  <p className="text-gray-500 text-sm">Class</p>
-                  <h3 className="text-lg font-bold">
-                    {assignedClass?.className || "Unknown Class"}
-                  </h3>
-                </div>
+        <div style={styles.summaryGrid}>
+          <article style={styles.summaryCard}>
+            <div style={styles.iconWrap}><ClipboardCheck size={18} /></div>
+            <div>
+              <p style={styles.summaryLabel}>Assignment</p>
+              <p style={styles.summaryValue}>{selectedAssignment ? getAssignmentLabel(selectedAssignment) : "Select an assignment to begin"}</p>
+            </div>
+          </article>
 
-                <div className="border p-4 rounded">
-                  <p className="text-gray-500 text-sm">Section</p>
-                  <h3 className="text-lg font-bold">
-                    {assignedSection?.sectionName || "Unknown Section"}
-                  </h3>
-                </div>
+          <article style={styles.summaryCard}>
+            <div style={styles.iconWrap}><Users size={18} /></div>
+            <div>
+              <p style={styles.summaryLabel}>Students</p>
+              <p style={styles.summaryValue}>{students.length > 0 ? `${students.length} ready` : "Waiting for selection"}</p>
+            </div>
+          </article>
 
-                <div className="border p-4 rounded">
-                  <p className="text-gray-500 text-sm">Subject</p>
-                  <h3 className="text-lg font-bold">
-                    {teacherAssignment.subject}
-                  </h3>
-                </div>
+          <article style={styles.summaryCard}>
+            <div style={styles.iconWrap}><CalendarDays size={18} /></div>
+            <div>
+              <p style={styles.summaryLabel}>Today</p>
+              <p style={styles.summaryValue}>{selectedDate || "Choose a date"}</p>
+            </div>
+          </article>
+        </div>
+
+        {error && <div style={messageError}>{error}</div>}
+        {successMessage && <div style={messageSuccess}>{successMessage}</div>}
+
+        <section style={styles.formCard}>
+          <form onSubmit={handleSubmitAttendance} style={{ display: "grid", gap: 16 }}>
+            <div style={styles.controls}>
+              <div>
+                <label htmlFor="assignment" style={styles.label}>Assignment</label>
+                <select id="assignment" value={selectedAssignmentId} onChange={(event) => setSelectedAssignmentId(event.target.value)} disabled={loadingAssignments} required style={styles.select}>
+                  <option value="">{loadingAssignments ? "Loading assignments..." : "Select assignment"}</option>
+                  {assignments.map((assignment) => (
+                    <option key={assignment._id || assignment.id} value={assignment._id || assignment.id}>{getAssignmentLabel(assignment)}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="attendance-date" style={styles.label}>Date</label>
+                <input id="attendance-date" type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} required style={styles.input} />
               </div>
             </div>
 
-            <div className="bg-white p-6 rounded-lg shadow mb-6">
-              <label className="block mb-2 font-semibold">
-                Select Attendance Date
-              </label>
+            <p style={styles.helperText}>Choose an assignment, select a date, and mark each student status before saving the record.</p>
 
-              <input
-                type="date"
-                className="border p-3 rounded w-full md:w-80"
-                value={selectedDate}
-                onChange={(e) => handleDateChange(e.target.value)}
-              />
+            {loadingStudents && <div style={messageInfo}>Loading students...</div>}
+            {!loadingStudents && selectedAssignmentId && students.length === 0 && <div style={messageInfo}>No students found for this assignment.</div>}
 
-              {selectedDate && isEditMode && (
-                <p className="mt-3 text-orange-600 font-semibold">
-                  Attendance is already marked for this date. You can update it.
-                </p>
-              )}
+            {!loadingStudents && students.length > 0 && (
+              <>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+                  <p style={styles.helperText}>Marked present: {presentCount} of {students.length}</p>
+                </div>
 
-              {selectedDate && !isEditMode && (
-                <p className="mt-3 text-green-600 font-semibold">
-                  Attendance is not marked yet. You can save new attendance.
-                </p>
-              )}
-            </div>
-
-            <div className="bg-white p-6 rounded-lg shadow">
-              <h2 className="text-xl font-semibold mb-4">Student List</h2>
-
-              {assignedStudents.length === 0 ? (
-                <p className="text-gray-500">
-                  No students found. Please add students first.
-                </p>
-              ) : (
-                <>
-                  <table className="w-full border">
+                <div style={styles.tableWrap}>
+                  <table style={styles.table}>
                     <thead>
-                      <tr className="bg-gray-100">
-                        <th className="border p-3 text-left">S.N.</th>
-                        <th className="border p-3 text-left">Roll No.</th>
-                        <th className="border p-3 text-left">Student Name</th>
-                        <th className="border p-3 text-left">Present</th>
-                        <th className="border p-3 text-left">Absent</th>
-                        <th className="border p-3 text-left">Late</th>
+                      <tr>
+                        <th style={styles.th}>Roll No.</th>
+                        <th style={styles.th}>Student</th>
+                        <th style={styles.th}>Status</th>
                       </tr>
                     </thead>
-
                     <tbody>
-                      {assignedStudents.map((student, index) => (
-                        <tr key={student.id}>
-                          <td className="border p-3">{index + 1}</td>
-                          <td className="border p-3">{student.rollNo}</td>
-                          <td className="border p-3">{student.name}</td>
-
-                          <td className="border p-3">
-                            <input
-                              type="radio"
-                              name={`attendance-${student.id}`}
-                              checked={attendanceData[student.id] === "Present"}
-                              onChange={() =>
-                                handleStatusChange(student.id, "Present")
-                              }
-                            />
-                          </td>
-
-                          <td className="border p-3">
-                            <input
-                              type="radio"
-                              name={`attendance-${student.id}`}
-                              checked={
-                                attendanceData[student.id] === "Absent" ||
-                                !attendanceData[student.id]
-                              }
-                              onChange={() =>
-                                handleStatusChange(student.id, "Absent")
-                              }
-                            />
-                          </td>
-
-                          <td className="border p-3">
-                            <input
-                              type="radio"
-                              name={`attendance-${student.id}`}
-                              checked={attendanceData[student.id] === "Late"}
-                              onChange={() =>
-                                handleStatusChange(student.id, "Late")
-                              }
-                            />
-                          </td>
-                        </tr>
-                      ))}
+                      {students.map((student) => {
+                        const studentId = student._id || student.id;
+                        return (
+                          <tr key={studentId}>
+                            <td style={styles.td}>{student.rollNo || "-"}</td>
+                            <td style={styles.td}>{student.name || "-"}</td>
+                            <td style={styles.td}>
+                              <select value={attendanceValues[studentId] || "Present"} onChange={(event) => handleStatusChange(studentId, event.target.value)} style={styles.select}>
+                                <option value="Present">Present</option>
+                                <option value="Absent">Absent</option>
+                                <option value="Late">Late</option>
+                                <option value="Leave">Leave</option>
+                              </select>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
+                </div>
 
-                  <div className="mt-6 flex gap-4">
-                    {!isEditMode ? (
-                      <button
-                        onClick={handleSaveAttendance}
-                        className="bg-green-900 text-white px-6 py-3 rounded"
-                      >
-                        Save Attendance
-                      </button>
-                    ) : (
-                      <>
-                        <button
-                          onClick={handleUpdateAttendance}
-                          className="bg-blue-900 text-white px-6 py-3 rounded"
-                        >
-                          Update Attendance
-                        </button>
-
-                        <button
-                          onClick={handleDeleteAttendance}
-                          className="bg-red-600 text-white px-6 py-3 rounded"
-                        >
-                          Delete Attendance
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          </>
-        )}
-      </div>
+                <button type="submit" disabled={submitting} style={{ ...buttonPrimary, opacity: submitting ? 0.75 : 1 }}>
+                  {submitting ? "Saving attendance..." : "Save Attendance"}
+                </button>
+              </>
+            )}
+          </form>
+        </section>
+      </section>
     </TeacherLayout>
   );
 }
