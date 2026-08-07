@@ -1,6 +1,6 @@
 const express = require("express");
 const Attendance = require("../models/Attendance");
-const Student = require("../models/Student");
+const Assignment = require("../models/Assignment");
 const { protect, allowRoles } = require("../middleware/authMiddleware");
 
 const router = express.Router();
@@ -19,8 +19,25 @@ router.get("/", protect, async (req, res) => {
 
     const attendance = await Attendance.find(query)
       .populate("studentId", "name rollNo")
-      .populate("classId", "className")
-      .populate("sectionId", "sectionName")
+      .populate("classId", "className name")
+      .populate("sectionId", "sectionName name")
+      .populate("teacherId", "name")
+      .sort({ date: -1 });
+
+    res.json(attendance);
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error });
+  }
+});
+
+router.get("/my", protect, allowRoles("student"), async (req, res) => {
+  try {
+    const attendance = await Attendance.find({
+      studentId: req.user.studentId,
+    })
+      .populate("studentId", "name rollNo")
+      .populate("classId", "className name")
+      .populate("sectionId", "sectionName name")
       .populate("teacherId", "name")
       .sort({ date: -1 });
 
@@ -32,27 +49,39 @@ router.get("/", protect, async (req, res) => {
 
 router.post("/", protect, allowRoles("teacher"), async (req, res) => {
   try {
-    const { date, classId, sectionId, subject, records } = req.body;
+    const { date, assignmentId, records } = req.body;
+    let { classId, sectionId, subject } = req.body;
 
-    if (!date || !classId || !sectionId || !subject || !records) {
+    if (assignmentId) {
+      const assignment = await Assignment.findOne({
+        _id: assignmentId,
+        teacherId: req.user.teacherId,
+      });
+
+      if (!assignment) {
+        return res.status(404).json({ message: "Assignment not found" });
+      }
+
+      classId = assignment.classId;
+      sectionId = assignment.sectionId;
+      subject = assignment.subject;
+    }
+
+    if (!date || !classId || !sectionId || !subject || !Array.isArray(records)) {
       return res.status(400).json({ message: "All fields are required" });
     }
 
-    const alreadyMarked = await Attendance.findOne({
+    await Attendance.deleteMany({
       teacherId: req.user.teacherId,
       classId,
       sectionId,
       date,
+      subject,
     });
-
-    if (alreadyMarked) {
-      return res.status(400).json({
-        message: "Attendance already marked for this date",
-      });
-    }
 
     const attendanceRecords = records.map((record) => ({
       studentId: record.studentId,
+      assignmentId: assignmentId || null,
       classId,
       sectionId,
       teacherId: req.user.teacherId,

@@ -3,6 +3,10 @@ const ClassModel = require("../models/ClassModel");
 
 const router = express.Router();
 
+const getClassName = (body = {}) => {
+  return String(body.className || body.name || "").trim();
+};
+
 // Get all classes
 router.get("/", async (req, res) => {
   try {
@@ -19,7 +23,8 @@ router.get("/", async (req, res) => {
 // Add class
 router.post("/", async (req, res) => {
   try {
-    const { className } = req.body || {};
+    const className = getClassName(req.body);
+    const description = String(req.body?.description || "").trim();
 
     if (!className) {
       return res.status(400).json({
@@ -35,9 +40,53 @@ router.post("/", async (req, res) => {
       });
     }
 
-    const newClass = await ClassModel.create({ className });
+    const newClass = await ClassModel.create({ className, description });
 
     res.status(201).json(newClass);
+  } catch (error) {
+    res.status(500).json({
+      message: "Server error",
+      error: error.message,
+    });
+  }
+});
+
+// Update class
+router.put("/:id", async (req, res) => {
+  try {
+    const className = getClassName(req.body);
+    const description = String(req.body?.description || "").trim();
+
+    if (!className) {
+      return res.status(400).json({
+        message: "Class name is required",
+      });
+    }
+
+    const existingClass = await ClassModel.findOne({
+      _id: { $ne: req.params.id },
+      className,
+    });
+
+    if (existingClass) {
+      return res.status(400).json({
+        message: "Class already exists",
+      });
+    }
+
+    const updatedClass = await ClassModel.findByIdAndUpdate(
+      req.params.id,
+      { className, description },
+      { new: true, runValidators: true }
+    );
+
+    if (!updatedClass) {
+      return res.status(404).json({
+        message: "Class not found",
+      });
+    }
+
+    res.json(updatedClass);
   } catch (error) {
     res.status(500).json({
       message: "Server error",

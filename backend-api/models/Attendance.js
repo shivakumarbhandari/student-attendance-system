@@ -26,6 +26,12 @@ const attendanceSchema = new mongoose.Schema(
       required: true,
     },
 
+    assignmentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Assignment",
+      default: null,
+    },
+
     subject: {
       type: String,
       required: true,
@@ -38,7 +44,7 @@ const attendanceSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ["Present", "Absent", "Late"],
+      enum: ["Present", "Absent", "Late", "Leave"],
       required: true,
     },
   },

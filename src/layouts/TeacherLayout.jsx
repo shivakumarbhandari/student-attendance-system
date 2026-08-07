@@ -14,7 +14,7 @@ const navItems = [
   },
   {
     to: "/teacher/students",
-    label: "My Students",
+    label: "Students / Add",
     icon: Users,
   },
   {

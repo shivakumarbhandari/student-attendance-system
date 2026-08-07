@@ -7,6 +7,11 @@ const classSchema = new mongoose.Schema(
       required: true,
       unique: true,
     },
+
+    description: {
+      type: String,
+      default: "",
+    },
   },
   { timestamps: true }
 );

@@ -14,7 +14,7 @@ const teacherSchema = new mongoose.Schema(
 
     phone: {
       type: String,
-      required: true,
+      default: "",
     },
 
     username: {

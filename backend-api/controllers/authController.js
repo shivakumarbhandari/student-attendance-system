@@ -28,7 +28,7 @@ const sendTokenCookie = (res, token) => {
 
 const login = async (req, res) => {
   try {
-    const { username, email, password } = req.body;
+    const { username, email, password, role } = req.body;
 
     if ((!username && !email) || !password) {
       return res.status(400).json({
@@ -49,6 +49,13 @@ const login = async (req, res) => {
       return res.status(401).json({
         success: false,
         message: "Invalid login credentials.",
+      });
+    }
+
+    if (role && user.role !== role) {
+      return res.status(403).json({
+        success: false,
+        message: `This account is not registered as ${role}.`,
       });
     }
 

@@ -21,11 +21,15 @@ router.get("/", async (req, res) => {
 // Add teacher and create teacher login
 router.post("/", async (req, res) => {
   try {
-    const { name, email, phone, username, password } = req.body || {};
+    const { password } = req.body || {};
+    const name = String(req.body?.name || "").trim();
+    const email = String(req.body?.email || "").trim();
+    const phone = String(req.body?.phone || "").trim();
+    const username = String(req.body?.username || "").trim();
 
-    if (!name || !email || !phone || !username || !password) {
+    if (!name || !email || !username || !password) {
       return res.status(400).json({
-        message: "All fields are required",
+        message: "Name, email, username and password are required",
       });
     }
 
@@ -49,6 +53,7 @@ router.post("/", async (req, res) => {
     await User.create({
       name,
       username,
+      email,
       password: hashedPassword,
       role: "teacher",
       teacherId: teacher._id,
@@ -58,6 +63,69 @@ router.post("/", async (req, res) => {
       message: "Teacher created successfully",
       teacher,
     });
+  } catch (error) {
+    res.status(500).json({
+      message: "Server error",
+      error: error.message,
+    });
+  }
+});
+
+// Update teacher and teacher login
+router.put("/:id", async (req, res) => {
+  try {
+    const name = String(req.body?.name || "").trim();
+    const email = String(req.body?.email || "").trim();
+    const phone = String(req.body?.phone || "").trim();
+    const username = String(req.body?.username || "").trim();
+    const password = String(req.body?.password || "");
+
+    if (!name || !email || !username) {
+      return res.status(400).json({
+        message: "Name, email and username are required",
+      });
+    }
+
+    const existingUser = await User.findOne({
+      teacherId: { $ne: req.params.id },
+      username,
+    });
+
+    if (existingUser) {
+      return res.status(400).json({
+        message: "Username already exists",
+      });
+    }
+
+    const teacher = await Teacher.findByIdAndUpdate(
+      req.params.id,
+      { name, email, phone, username },
+      { new: true, runValidators: true }
+    );
+
+    if (!teacher) {
+      return res.status(404).json({
+        message: "Teacher not found",
+      });
+    }
+
+    const userUpdates = {
+      name,
+      username,
+      email,
+    };
+
+    if (password) {
+      userUpdates.password = await bcrypt.hash(password, 10);
+    }
+
+    await User.findOneAndUpdate(
+      { teacherId: req.params.id },
+      userUpdates,
+      { runValidators: true }
+    );
+
+    res.json(teacher);
   } catch (error) {
     res.status(500).json({
       message: "Server error",

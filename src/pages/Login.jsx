@@ -6,6 +6,7 @@ function Login() {
   const navigate = useNavigate();
   const { login } = useAuth();
 
+  const [role, setRole] = useState("admin");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] =
@@ -34,6 +35,7 @@ function Login() {
       const user = await login({
         username: cleanUsername,
         password,
+        role,
       });
 
       if (user.role === "admin") {
@@ -195,6 +197,39 @@ function Login() {
       marginBottom: "19px",
     },
 
+    roleGroup: {
+      marginBottom: "22px",
+    },
+
+    roleOptions: {
+      display: "grid",
+      gridTemplateColumns: "repeat(3, 1fr)",
+      gap: "8px",
+      padding: "5px",
+      borderRadius: "14px",
+      background: "#f1f5f9",
+      border: "1px solid #e2e8f0",
+    },
+
+    roleOption: {
+      height: "42px",
+      border: "none",
+      borderRadius: "10px",
+      background: "transparent",
+      color: "#64748b",
+      fontSize: "13px",
+      fontWeight: "800",
+      cursor: loading ? "not-allowed" : "pointer",
+      transition:
+        "background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease",
+    },
+
+    activeRoleOption: {
+      background: "#ffffff",
+      color: "#2563eb",
+      boxShadow: "0 8px 18px rgba(15, 23, 42, 0.08)",
+    },
+
     label: {
       display: "block",
       marginBottom: "8px",
@@ -319,6 +354,37 @@ function Login() {
         {error && (
           <div style={styles.error}>{error}</div>
         )}
+
+        <div style={styles.roleGroup}>
+          <label style={styles.label}>
+            Select role
+          </label>
+
+          <div style={styles.roleOptions}>
+            {["admin", "teacher", "student"].map(
+              (roleOption) => (
+                <button
+                  key={roleOption}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => {
+                    setRole(roleOption);
+                    setError("");
+                  }}
+                  style={{
+                    ...styles.roleOption,
+                    ...(role === roleOption
+                      ? styles.activeRoleOption
+                      : {}),
+                  }}
+                >
+                  {roleOption.charAt(0).toUpperCase() +
+                    roleOption.slice(1)}
+                </button>
+              )
+            )}
+          </div>
+        </div>
 
         <div style={styles.formGroup}>
           <label

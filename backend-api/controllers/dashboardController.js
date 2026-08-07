@@ -9,14 +9,8 @@ const getUserId = (user) => {
   return user?.teacherId || user?.studentId || user?._id || user?.id;
 };
 
-const getTodayRange = () => {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-
-  const end = new Date(start);
-  end.setDate(end.getDate() + 1);
-
-  return { start, end };
+const getTodayString = () => {
+  return new Date().toISOString().split("T")[0];
 };
 
 /**
@@ -126,7 +120,7 @@ const getTeacherDashboard = async (req, res) => {
         sectionId: assignment.sectionId,
       }));
 
-    const { start, end } = getTodayRange();
+    const today = getTodayString();
 
     const [
       totalStudents,
@@ -152,10 +146,8 @@ const getTeacherDashboard = async (req, res) => {
 
       Attendance.distinct("assignmentId", {
         teacherId,
-        date: {
-          $gte: start,
-          $lt: end,
-        },
+        date: today,
+        assignmentId: { $ne: null },
       }),
     ]);
 
