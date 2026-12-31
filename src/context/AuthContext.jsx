@@ -102,7 +102,8 @@ export function AuthProvider({ children }) {
    * }
    */
   const login = useCallback(async (credentials) => {
-    setAuthLoading(true);
+    // Do not set authLoading here: it unmounts the login page
+    // and its error message would be lost.
     setAuthError("");
 
     try {
@@ -133,8 +134,6 @@ export function AuthProvider({ children }) {
       setAuthError(message);
 
       throw error;
-    } finally {
-      setAuthLoading(false);
     }
   }, []);
 

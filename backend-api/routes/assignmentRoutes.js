@@ -17,7 +17,7 @@ const populateAssignment = (query) => {
 };
 
 // Get all assignments
-router.get("/", async (req, res) => {
+router.get("/", protect, allowRoles("admin"), async (req, res) => {
   try {
     const assignments = await populateAssignment(
       Assignment.find().sort({ createdAt: -1 })
@@ -84,7 +84,7 @@ router.get("/:id/students", protect, allowRoles("teacher"), async (req, res) => 
 });
 
 // Add assignment
-router.post("/", async (req, res) => {
+router.post("/", protect, allowRoles("admin"), async (req, res) => {
   try {
     const { teacherId, classId, sectionId } = req.body || {};
     const subject = String(req.body?.subject || "").trim();
@@ -133,7 +133,7 @@ router.post("/", async (req, res) => {
 });
 
 // Update assignment
-router.put("/:id", async (req, res) => {
+router.put("/:id", protect, allowRoles("admin"), async (req, res) => {
   try {
     const { teacherId, classId, sectionId } = req.body || {};
     const subject = String(req.body?.subject || "").trim();
@@ -186,7 +186,7 @@ router.put("/:id", async (req, res) => {
 });
 
 // Delete assignment
-router.delete("/:id", async (req, res) => {
+router.delete("/:id", protect, allowRoles("admin"), async (req, res) => {
   try {
     const assignment = await Assignment.findByIdAndDelete(req.params.id);
 

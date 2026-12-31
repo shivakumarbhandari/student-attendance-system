@@ -71,14 +71,6 @@ router.post("/", protect, allowRoles("teacher"), async (req, res) => {
       return res.status(400).json({ message: "All fields are required" });
     }
 
-    await Attendance.deleteMany({
-      teacherId: req.user.teacherId,
-      classId,
-      sectionId,
-      date,
-      subject,
-    });
-
     const attendanceRecords = records.map((record) => ({
       studentId: record.studentId,
       assignmentId: assignmentId || null,
@@ -91,6 +83,16 @@ router.post("/", protect, allowRoles("teacher"), async (req, res) => {
     }));
 
     const createdAttendance = await Attendance.insertMany(attendanceRecords);
+
+    // Remove the old records only after the new ones are saved
+    await Attendance.deleteMany({
+      _id: { $nin: createdAttendance.map((record) => record._id) },
+      teacherId: req.user.teacherId,
+      classId,
+      sectionId,
+      date,
+      subject,
+    });
 
     res.status(201).json(createdAttendance);
   } catch (error) {

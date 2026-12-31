@@ -2,8 +2,12 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const Teacher = require("../models/Teacher");
 const User = require("../models/User");
+const { protect, allowRoles } = require("../middleware/authMiddleware");
 
 const router = express.Router();
+
+// Only admins can use these routes
+router.use(protect, allowRoles("admin"));
 
 // Get all teachers
 router.get("/", async (req, res) => {

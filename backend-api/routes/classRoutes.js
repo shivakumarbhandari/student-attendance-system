@@ -1,7 +1,11 @@
 const express = require("express");
 const ClassModel = require("../models/ClassModel");
+const { protect, allowRoles } = require("../middleware/authMiddleware");
 
 const router = express.Router();
+
+// Only admins can use these routes
+router.use(protect, allowRoles("admin"));
 
 const getClassName = (body = {}) => {
   return String(body.className || body.name || "").trim();

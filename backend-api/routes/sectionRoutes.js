@@ -1,7 +1,11 @@
 const express = require("express");
 const Section = require("../models/Section");
+const { protect, allowRoles } = require("../middleware/authMiddleware");
 
 const router = express.Router();
+
+// Only admins can use these routes
+router.use(protect, allowRoles("admin"));
 
 const getSectionName = (body = {}) => {
   return String(body.sectionName || body.name || "").trim();
